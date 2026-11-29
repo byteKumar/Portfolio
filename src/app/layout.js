@@ -1,16 +1,20 @@
 import "./globals.css";
-import { Urbanist, DM_Mono } from "next/font/google";
+import localFont from "next/font/local";
 
-const urbanist = Urbanist({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Fonts come from npm (@fontsource) and are bundled at build time, so a build never
+// depends on reaching Google Fonts (a Google Fonts timeout once failed a Vercel deploy).
+const urbanist = localFont({
+  src: "../../node_modules/@fontsource-variable/urbanist/files/urbanist-latin-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-text",
   display: "swap",
 });
 
-const dmMono = DM_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const dmMono = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2", weight: "400" },
+    { path: "../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2", weight: "500" },
+  ],
   variable: "--font-mono",
   display: "swap",
 });
