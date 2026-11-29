@@ -1,12 +1,25 @@
-import ResumeSection from "./components/ResumeSection";
-import ThemeToggle from "./components/ThemeToggle";
+import SiteNav from "./components/site/SiteNav";
+import Hero from "./components/site/Hero";
+import Experience from "./components/site/Experience";
+import Projects from "./components/site/Projects";
+import Apps from "./components/site/Apps";
+import Skills from "./components/site/Skills";
+import Education from "./components/site/Education";
+import Contact from "./components/site/Contact";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-white dark:bg-[#121212] transition-colors duration-300 overflow-x-hidden">
-      <div className="fixed inset-0 bg-white dark:bg-[#121212] -z-10"></div>
-      <ThemeToggle />
-      <ResumeSection />
-    </main>
+    <>
+      <SiteNav />
+      <main id="main">
+        <Hero />
+        <Experience />
+        <Projects />
+        <Apps />
+        <Skills />
+        <Education />
+      </main>
+      <Contact />
+    </>
   );
 }

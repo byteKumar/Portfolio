@@ -1,58 +1,152 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Palette shared with bytekumar.com: limewash ground, warm ink, ochre accent. */
 :root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
+  --bg: 244 239 229;        /* #f4efe5 */
+  --surface: 234 226 211;   /* #eae2d3 */
+  --card: 251 248 242;      /* #fbf8f2 */
+  --ink: 41 37 30;          /* #29251e */
+  --muted: 103 94 81;       /* #675e51 */
+  --line: 41 37 30;         /* used at low opacity */
+  --accent: 140 100 24;     /* #8c6418 */
+  --accent-ink: 255 255 255;
+  --screen: 22 19 15;       /* dark panel behind app screenshots */
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0, 0, 0;
-  }
+.dark {
+  --bg: 28 25 21;           /* #1c1915 */
+  --surface: 37 33 28;      /* #25211c */
+  --card: 42 38 32;         /* #2a2620 */
+  --ink: 244 239 229;       /* #f4efe5 */
+  --muted: 168 160 148;     /* #a8a094 */
+  --line: 244 239 229;
+  --accent: 226 178 92;     /* #e2b25c */
+  --accent-ink: 28 25 21;
+  --screen: 14 12 10;
+  color-scheme: dark;
 }
 
-* {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: white;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: var(--font-text), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-.dark body {
-  background: #121212;
+::selection {
+  background: rgb(var(--accent) / 0.25);
 }
 
-/* Section divider utility */
-@layer utilities {
-  .section-divider {
-    @apply border-t border-gray-700/50 my-8;
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-wrap px-4 sm:px-6 lg:px-8;
   }
-  
-  .section-title {
-    @apply text-3xl md:text-4xl font-bold text-white mb-2 tracking-tight;
+
+  .eyebrow {
+    @apply font-mono text-[13px] tracking-tight text-muted;
   }
-  
-  .section-subtitle {
-    @apply text-lg md:text-xl font-semibold text-white mb-1;
+
+  .h2 {
+    @apply font-display text-[34px] font-medium leading-[1.08] tracking-[-0.03em] text-ink sm:text-[44px] lg:text-[52px];
   }
-  
-  .section-content {
-    @apply text-base md:text-lg text-gray-300 leading-relaxed;
+
+  .lead {
+    @apply text-[17px] leading-[1.6] text-muted sm:text-lg;
   }
-  
-  .section-label {
-    @apply text-xs md:text-sm font-medium text-gray-400 uppercase tracking-wider mb-2;
+
+  /* Buttons: step on hover, press on click. */
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold
+      transition-[transform,background-color,box-shadow,color] duration-200 ease-out
+      hover:-translate-y-px active:translate-y-0 active:scale-[0.98];
+  }
+  .btn-primary {
+    @apply btn bg-ink text-bg shadow-[0_1px_0_rgb(0_0_0/0.1)] hover:bg-accent hover:text-accent-ink hover:shadow-[0_8px_20px_-8px_rgb(var(--accent)/0.6)];
+  }
+  .btn-secondary {
+    @apply btn bg-transparent text-ink ring-1 ring-inset ring-line/20 hover:bg-ink/[0.05] hover:ring-line/35;
+  }
+
+  /* Text links: the underline draws in on hover. */
+  .link {
+    @apply bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-px transition-[background-size,color] duration-300 ease-out hover:bg-[length:100%_1px];
+    background-image: linear-gradient(currentColor, currentColor);
+  }
+
+  /* Cards: a linked card lifts 2px. */
+  .card {
+    @apply rounded-card bg-card ring-1 ring-inset ring-line/10;
+  }
+  .card-link {
+    @apply card transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-0.5
+      hover:shadow-[0_18px_40px_-24px_rgb(41_37_30/0.45)];
+  }
+  .card-link .zoom {
+    @apply transition-transform duration-500 ease-out;
+  }
+  .card-link:hover .zoom {
+    @apply scale-[1.03];
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-ink/[0.05] px-2.5 py-1 font-mono text-[12px] text-ink/80;
+  }
+}
+
+/* Stories restored from the earlier site set small text sizes inline; lift them for reading. */
+.legacy-story p,
+.legacy-story li {
+  font-size: 16px !important;
+  line-height: 1.7 !important;
+}
+.legacy-story h3 {
+  margin-top: 0.5rem;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em;
+}
+.legacy-story h4 {
+  font-weight: 600 !important;
+}
+
+/* Hero entrance: once, on load. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.enter {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45); }
+  50% { box-shadow: 0 0 0 6px rgb(16 185 129 / 0); }
+}
+.live-dot {
+  animation: pulse-dot 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
