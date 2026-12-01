@@ -15,6 +15,7 @@ import newsIntelligenceStudio from "./news-intelligence-studio";
 import eyeline from "./eyeline";
 import freshroles from "./freshroles";
 import startToday from "./start-today";
+import akqa from "./akqa";
 import { amazonQuestions, hydrowQuestions } from "./work-questions";
 
 const fromData = (story, extra = {}) => ({ type: "data", data: story, ...pick(story), ...extra });
@@ -53,6 +54,7 @@ export const stories = [
     links: [],
     questions: hydrowQuestions,
   },
+  fromData(akqa),
 
   fromData(pgDurableQueue),
   fromData(ledgerService),

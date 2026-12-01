@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body>
+<title>Hydrow: one strength workout</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a video player. A dark 16:9 "screen" holds one living map of the Hydrow LYQUID work; a camera pans across it while packets move. Captions and transport sit under the screen; a packet inspector sits beside it on wide screens and below it on phones. */
+:root{
+  --bg:#F2F3F8; --surface:#FFFFFF; --sunk:#E8EAF2; --ink:#141A2B; --muted:#586078; --line:#D7DAE6; --accent:#2F55D4;
+  --f-display:"Space Grotesk","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  /* the screen is always dark, like a video frame */
+  --st-bg:#0D1221; --st-grid:#151C33; --st-panel:#151C31; --st-panel2:#1C2541; --st-line:#2C3760; --st-ink:#E9EDF8; --st-muted:#8F9CC2;
+  --c-client:#5DB8EE; --c-server:#F2A541; --c-ai:#A890FF; --c-db:#5CCB8C; --c-tok:#FFD66B; --c-bad:#F2837A; --c-fix:#6FE0C0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:40px;font:600 14px var(--f-body);color:var(--muted);text-decoration:none;margin-bottom:6px}.back:hover{color:var(--ink)}
+header.top h1{margin:0;font:700 clamp(24px,3.4vw,36px)/1.1 var(--f-display);letter-spacing:-.02em}
+header.top p{margin:4px 0 0;color:var(--muted);font-size:14.5px;max-width:62ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+@media (max-width:1050px){.layout{grid-template-columns:minmax(0,1fr)}}
+.player{display:grid;gap:12px;min-width:0}
+.stage{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--st-bg);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(10,15,40,.55)}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.big-play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(rgba(13,18,33,.15),rgba(13,18,33,.55));border:0;cursor:pointer;color:#fff}
+.big-play span{display:inline-flex;align-items:center;gap:12px;background:rgba(13,18,33,.82);border:1px solid rgba(255,255,255,.18);padding:14px 22px 14px 18px;border-radius:999px;font:600 16px var(--f-body);backdrop-filter:blur(4px)}
+.big-play svg{position:static;width:22px;height:22px;fill:var(--c-tok)}
+.chapter-tag{position:absolute;left:12px;top:12px;background:rgba(13,18,33,.78);color:var(--st-ink);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 11px;font:600 12px var(--f-mono);letter-spacing:.04em;pointer-events:none;max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.caption{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;min-height:7.2em}
+.cap-k{font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+.cap-t{font:500 clamp(16.5px,1.9vw,19.5px)/1.5 var(--f-body);text-wrap:pretty}
+.cap-t code{font:600 .88em var(--f-mono);background:var(--sunk);padding:1px 5px;border-radius:5px}
+.asks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.asks b{font-weight:600;color:var(--muted)}
+.asks span{background:var(--sunk);border-radius:999px;padding:3px 10px;color:var(--ink)}
+
+.transport{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.trow{display:flex;align-items:center;gap:8px}
+.tb{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-width:40px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;font-size:13.5px;white-space:nowrap}
+.tb svg{width:18px;height:18px;fill:currentColor}
+.tb:hover{border-color:var(--accent)}
+.tb.main{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.tb[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.time{font:600 12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp{flex:1}
+.scrub{position:relative;height:26px}
+.scrub input{position:absolute;inset:0;width:100%;margin:0;accent-color:var(--accent);background:transparent;cursor:pointer}
+.ticks{position:absolute;left:0;right:0;top:3px;height:4px;pointer-events:none}
+.ticks i{position:absolute;top:0;width:2px;height:20px;margin-top:-1px;background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:1px}
+@media (max-width:560px){.tb .lbl{display:none}.time{font-size:11px}.trow{gap:5px}.tb{min-width:36px;padding:0 8px}}
+
+.side{display:grid;gap:12px;position:sticky;top:12px;min-width:0}
+@media (max-width:1050px){.side{position:static}}
+.inspector{background:var(--st-bg);color:var(--st-ink);border-radius:14px;overflow:hidden;border:1px solid var(--st-line)}
+.ins-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--st-line);background:var(--st-panel)}
+.ins-h b{font:600 13.5px var(--f-body)}
+.ins-h span{font:600 10.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--st-muted)}
+.ins-b{padding:12px 14px 14px;font:500 12.5px/1.62 var(--f-mono);min-height:240px;max-height:440px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.ln{opacity:0;transform:translateX(-4px);transition:opacity .25s,transform .25s,background .3s,color .3s;border-radius:4px;padding:0 4px;margin:0 -4px}
+.ln.show{opacity:1;transform:none}
+.ln.dim{color:var(--st-muted)}
+.ln.hl{background:rgba(255,214,107,.16);color:#FFE7A3}
+.ln.ok{color:var(--c-db)}
+.ln.bad{color:var(--c-bad)}
+.ln em{font-style:normal;color:var(--c-tok)}
+.chapters{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:2px}
+.chapters h2{margin:4px 6px 6px;font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.chb{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border:0;background:transparent;border-radius:9px;padding:7px 8px;cursor:pointer;font-size:14px}
+.chb:hover{background:var(--sunk)}
+.chb[aria-current="true"]{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.chb .n{font:600 12px var(--f-mono);color:var(--muted)}
+.chb .d{font:500 11.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+
+/* ---------- inside the screen (SVG) ---------- */
+.w-bg{fill:var(--st-bg)}
+.box{fill:var(--st-panel);stroke:var(--st-line);stroke-width:2;transition:stroke .35s,fill .35s}
+.node{--acc:var(--c-server)}
+.node.lit .box{stroke:var(--acc);fill:color-mix(in srgb,var(--acc) 17%,var(--st-panel))}
+.node.lit{filter:drop-shadow(0 0 12px color-mix(in srgb,var(--acc) 55%,transparent))}
+.node.warn .box{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 14%,var(--st-panel))}
+.t1{fill:var(--st-ink);font:600 17px var(--f-body)}
+.t1b{fill:var(--st-ink);font:700 22px var(--f-display)}
+.t2{fill:var(--st-muted);font:500 12.5px var(--f-mono)}
+.t3{fill:var(--st-muted);font:500 14px var(--f-body)}
+.tm{fill:var(--st-ink);font:500 12px var(--f-mono)}
+.tsm{fill:var(--st-ink);font:500 13px var(--f-body)}
+.fill-panel2{fill:var(--st-panel2)}
+.wire{fill:none;stroke:var(--st-line);stroke-width:2.5;stroke-dasharray:2 7;stroke-linecap:round;transition:stroke .35s}
+.wire.hot{stroke:var(--c-tok);stroke-dasharray:none;opacity:.7}
+.opt{opacity:0;transition:opacity .45s}
+.opt.on{opacity:1}
+.scr{opacity:0;transition:opacity .45s}
+.scr.on{opacity:1}
+.tok{opacity:0;transition:opacity .25s}
+.tok.on{opacity:1}
+.tok .tb-r{fill:var(--c-tok)}
+.tok .tb-t{fill:#1A1400;font:700 13px var(--f-mono)}
+.tok.bad .tb-r{fill:var(--c-bad)}
+.tok.fix .tb-r{fill:var(--c-fix)}
+.dashbox{fill:none;stroke:var(--st-muted);stroke-width:2;stroke-dasharray:6 6}
+.doc-card{fill:var(--st-panel2);stroke:var(--st-line);stroke-width:1.5;transition:fill .35s,stroke .35s,opacity .45s}
+.md.new .doc-card{stroke:var(--c-db);fill:color-mix(in srgb,var(--c-db) 22%,var(--st-panel2))}
+.md.old .doc-card{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 22%,var(--st-panel2))}
+.md{transition:opacity .45s,transform .6s}
+.node{transition:opacity .45s}
+.node.ghost{opacity:.26}
+.t2s{fill:var(--st-muted);font:500 11px var(--f-mono)}
+header.top p code{font:600 .9em var(--f-mono);background:var(--sunk);padding:1px 5px;border-radius:5px}
+.cell{fill:var(--st-line);transition:fill .2s}
+.chip{opacity:0}
+.chip-r{fill:var(--st-panel2);stroke:var(--st-line);stroke-width:1.5}
+.chip-t{fill:var(--st-ink);font:600 11px var(--f-mono)}
+.chip.hit .chip-r{stroke:var(--c-db);fill:color-mix(in srgb,var(--c-db) 24%,var(--st-panel2))}
+.chip.miss .chip-r{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 18%,var(--st-panel2))}
+.chip.cut .chip-r{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 40%,var(--st-panel2))}
+.chip.ghost .chip-r{fill:none;stroke:var(--st-muted);stroke-dasharray:4 4}
+.chip.ghost .chip-t{fill:var(--st-muted)}
+#gateR{transition:fill .15s}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition-duration:.001s!important}}
+#world text{white-space:pre}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <a class="back" href="/stories/hydrow">‹ Back to the deep dive</a>
+      <h1>Hydrow: one strength workout</h1>
+      <p>My software engineering co-op at Hydrow, January to May 2026, on LYQUID, its strength product. Follow one strength workout from the editor to the API, the machine log, the firmware chart and the member’s screen. Code lines are simplified, not Hydrow’s source.</p>
+    </div>
+    <div class="legend" aria-label="Color key">
+      <span><i style="background:var(--c-client)"></i>Allegrow + members site</span>
+      <span><i style="background:var(--c-server)"></i>Workout API</span>
+      <span><i style="background:var(--c-db)"></i>PostgreSQL + S3</span>
+      <span><i style="background:var(--c-ai)"></i>HyAdmin</span>
+      <span><i style="background:var(--c-tok)"></i>Data moving</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="player">
+      <div class="stage" id="stage">
+        <svg id="world" viewBox="0 0 1600 900" role="img" aria-label="Animated map of the Hydrow LYQUID work: Allegrow, the workout API, the strength machine, S3, HyAdmin and the members site"></svg>
+        <div class="chapter-tag" id="chTag"></div>
+        <button class="big-play" id="bigPlay" type="button" aria-label="Play the walkthrough"><span><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg><span id="bigPlayLbl">Play the walkthrough</span></span></button>
+      </div>
+      <div class="caption" aria-live="polite">
+        <div class="cap-k" id="capK"></div>
+        <div class="cap-t" id="capT"></div>
+        <div class="asks" id="asks"></div>
+      </div>
+      <div class="transport">
+        <div class="scrub">
+          <div class="ticks" id="ticks"></div>
+          <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Position in the walkthrough">
+        </div>
+        <div class="trow">
+          <button class="tb" id="prev" type="button" aria-label="Previous step" title="Previous step (←)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L18 5.5v13z"/></svg></button>
+          <button class="tb main" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4.5v15l12.5-7.5z"/></svg><span class="lbl" id="playLbl">Play</span></button>
+          <button class="tb" id="next" type="button" aria-label="Next step" title="Next step (→)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5.5 14.5 12 6 18.5z"/></svg></button>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button class="tb" id="voice" type="button" aria-pressed="false" title="Read the captions aloud (V)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span class="lbl">Voice</span></button>
+          <button class="tb" id="speed" type="button" title="Playback speed"><span id="speedLbl">1×</span></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="inspector" aria-label="What the code sees">
+        <div class="ins-h"><b id="insT">Inspector</b><span>what the code sees</span></div>
+        <div class="ins-b" id="insB"></div>
+      </section>
+      <nav class="chapters" id="chapters" aria-label="Chapters"><h2>Chapters</h2></nav>
+      <p class="note">Keys: Space play/pause · ← → step · V voice. Workout IDs, movement names, times, the permalink and the chart shapes are examples. The counts (about 136 commits, 15 tests, 8 tests, 360K → 180K points, 20 view settings) are real.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+const CHAPTERS = [
+  {name: "What I worked on", asks: []},
+  {name: "Authoring in Allegrow", asks: []},
+  {name: "The workout API", asks: []},
+  {name: "Bugs I fixed", asks: []},
+  {name: "The member site", asks: []},
+  {name: "A set becomes a log", asks: []},
+  {name: "Finding the log", asks: []},
+  {name: "Decoding it", asks: []},
+  {name: "Charting it", asks: []},
+  {name: "Sharing it", asks: []},
+  {name: "Testing and reliability", asks: []},
+  {name: "The whole workout", asks: []}
+];
+
+const PKT_OK = [["packet 001", 1], ["packet 002", 1], ["packet 003", 1], ["packet 004", 1], ["packet 005", 1]];
+const PKT_BAD = [["packet 001", 1], ["packet 002", 1], ["packet 003", 1], ["packet 004", 0], ["packet 005", 1], ["packet 006", 1]];
+
+const BEATS = [
+/* 1 · What I worked on */
+{c: 0, shot: "wide", set: {s3: "none", col: "none", pay: "none", age: false, tests: false, chart: false, force: false, rom: false, sets: false, link: false, dots: false, samp: "raw", dec: "idle", search: false, pub: false}, lit: ["n-allegrow", "n-api", "n-hy", "n-members"],
+ cap: "Spring 2026: my co-op at Hydrow, on LYQUID, the strength product next to Hydrow’s rowing experience. I worked across four codebases, with about 136 of my commits on the main branches.",
+ ins: {t: "The co-op", l: ["company:  Hydrow, Boston", "role:     Software Engineering Co-op", "dates:    Jan to May 2026", "product:  LYQUID (strength)", "", "4 codebases:", "  Allegrow     authoring studio", "  Workout API  NestJS + TypeORM", "  HyAdmin      operations console", "  Members site what members see", "", "~136 of my commits on main"]}},
+{c: 0, fx: "cycle",
+ cap: "One strength workout touches all four. A producer builds it in Allegrow. The workout API stores it. The firmware team inspects its machine log in HyAdmin. And a member sees it on the members site.",
+ ins: {t: "Author → Store → Inspect → Show", l: ["Author   Allegrow: sets, durations,", "         captions, publish time", "Store    API: history, interval stats,", "         routines, body focus, weight", "Inspect  HyAdmin: firmware-log charts", "Show     Members site: collections,", "         stats, payment, age rules"]}},
+{c: 0, lit: ["n-api"],
+ cap: "The thread across all of it: a rule in the editor has to survive into the API, and a field the API stores has to show up in admin or on the member site. I kept each change small enough to review.",
+ ins: {t: "How I worked", l: ["small, reviewable pull requests", "end-to-end tests on API changes", "one feature often touched 2 to 4 repos"]}},
+
+/* 2 · Authoring in Allegrow */
+{c: 1, shot: "allegrow", lit: ["n-allegrow"],
+ cap: "Allegrow is the studio, built in Next.js with MUI, and Mux for the video. A producer describes each movement in a strength video: sets, durations, captions, and when it goes live.",
+ ins: {t: "Allegrow", l: ["stack:  Next.js, MUI, Tailwind, Mux", "users:  producers (not engineers)", "mine:   strength interval editor,", "        video page, athlete routines"]}},
+{c: 1, lit: ["n-allegrow"], fx: "rules", check: [["✓", "ok"], ["✓", "ok"], ["✕", "bad"]], msg: "✕ press breaks the single-set tag",
+ cap: "The editor has to refuse a video the player can’t run. Rule one: if a video is tagged single set, every movement has to follow that tag. The tag and the check landed together.",
+ ins: {t: "Save-time rule: single set", l: ["video tag: SINGLE SET", "", "squat   1 set   ✓", "row     1 set   ✓", "press   3 sets  ✕ blocked at save", "", "the tag and its enforcement", "shipped in the same change"], hl: [[0.6, 4, "bad"]]}},
+{c: 1, lit: ["n-allegrow"], fx: "rules", tag: "video: athlete-led", labels: ["squat · intro 5 s · work 40 s", "row · intro 5 s · work 40 s", "press · intro 5 s · work 40 s", "lunge · bodyweight · 0 s"], check: [["✓", "ok"], ["✓", "ok"], ["✓", "ok"], ["✕", "bad"]], msg: "✕ lunge needs intro + work time",
+ cap: "Rule two: an athlete-led bodyweight movement needs an intro duration and a work duration. A silent zero would make the workout timeline lie. I added three save-time rules like these.",
+ ins: {t: "Save-time rule: bodyweight time", l: ["lunge (bodyweight, athlete-led)", "  intro: 0 s   ✕", "  work:  0 s   ✕", "→ blocked at save", "", "3 save-time rules in total;", "these are two of them"], hl: [[0.6, 3, "bad"]]}},
+{c: 1, set: {pub: true}, lit: ["n-allegrow"], fx: "publish",
+ cap: "I built the routine list and editor for athlete routines, so a producer can save one now and publish it at a chosen time. Autosave also shows when the draft was last saved, so producers know the save worked.",
+ ins: {t: "Scheduled publishing", l: ["athlete routine:", "  save now → publish at a set time", "", "autosave:", "  “draft saved 10:42 AM”", "  the producer can see the write worked", "", "(times are examples)"]}},
+{c: 1, lit: ["n-allegrow"],
+ cap: "Smaller changes too. Block indexes can grow as blocks are added, instead of being forced back into order on every save. A single-set LYQUID workout can ship without captions. And difficulty and body focus became filters.",
+ ins: {t: "Other Allegrow changes", l: ["block indexes may increase as blocks", "  are added (not reset on every save)", "single-set LYQUID: captions optional", "non-LYQUID: filter by difficulty", "  and body focus", "duration start time: separate bug fixed"]}},
+
+/* 3 · The workout API */
+{c: 2, shot: "api", lit: ["n-api"],
+ cap: "The workout API is NestJS on TypeORM, with PostgreSQL and Redis. The apps can only show what this service returns, so most features started here.",
+ ins: {t: "Workout API", l: ["stack:  NestJS, TypeORM, PostgreSQL,", "        Redis, Jest end-to-end tests", "areas:  workouts, rower profiles,", "        the Svexa muscle path,", "        the workout-video sync script"]}},
+{c: 2, shot: "apiAll", lit: ["a-video", "n-allegrow"], tok: [{k: "tk-video", p: "al2api", w: [0.1, 0.4]}, {k: "tk-video", p: "dbVideo", w: [0.45, 0.85]}],
+ cap: "Body focus links back to Allegrow. A workout video can store body-focus tags, and the video sync job copies them. Without that, the studio’s filter and the server’s tags would drift apart.",
+ ins: {t: "Body-focus tags", l: ["workout video  + bodyFocus tags", "video sync job → copies the tags too", "", "studio filter == server tags"]}},
+{c: 2, shot: "api", lit: ["a-history"], tok: [{k: "tk-q", p: "dbHistory", w: [0.15, 0.45]}, {k: "tk-hist", p: "dbHistory", w: [0.55, 0.9], rev: true}],
+ cap: "History was the first gap. An app needed the history of one workout, not a scan of everything that member had done. So I added history by workout ID.",
+ ins: {t: "History by workout ID", l: ["before:  a broad list of history", "after:   GET history for one workout", "", "the client asks for exactly", "the workout it is showing"]}},
+{c: 2, lit: ["a-stats", "a-routine"], tok: [{k: "tk-stats", p: "dbStats", w: [0.5, 0.9], rev: true}],
+ cap: "Next, the workout-by-ID response got interval stats, because a set-level view is useless with only the workout header. Athlete custom routines got fetch-by-ID too. One interval-stats mapper is shared by two endpoints.",
+ ins: {t: "Interval stats", l: ["GET workout by ID", "  workout header", "  + interval stats   ← added", "", "GET custom routine by ID  ← added", "", "one interval-stats mapper,", "reused by two endpoints"], hl: [[0.4, 2, "ok"], [0.6, 4, "ok"]]}},
+{c: 2, lit: ["a-weight"], tok: [{k: "tk-1rm", p: "dbWeight", w: [0.4, 0.85], rev: true}],
+ cap: "Weight links to the machine. Intervals expose a max weight, and the rower movement weight stores a max one-rep max in newtons.",
+ ins: {t: "Weight fields", l: ["interval.maxWeight", "rower movement weight:", "  max one-rep max (1RM), in newtons", "", "(field names simplified)"]}},
+{c: 2, shot: "apiAll", set: {tests: true}, lit: ["n-api", "o-tests"],
+ cap: "I covered the new flows with 15 Jest end-to-end tests, not just a happy-path unit test. In all, I merged 9 pull requests into the data API.",
+ ins: {t: "Testing the API", l: ["15 Jest end-to-end tests", "  history, interval stats, routines,", "  video tags, weight fields", "", "9 data-API pull requests merged"]}},
+
+/* 4 · Bugs I fixed */
+{c: 3, shot: "apiAll", warn: ["a-muscle"], tok: [{k: "tk-err", p: "api2mem", w: [0.4, 0.85]}],
+ cap: "Bug one. When a member’s total muscle usage was zero, the percentage math in PostgreSQL divided by zero, and the muscle-usage request failed.",
+ ins: {t: "Bug: divide by zero", l: ["share = usage / total_usage", "", "total_usage = 0", "  → ERROR: division by zero", "  → the request fails"], hl: [[0.4, 3, "bad"], [0.55, 4, "bad"]]}},
+{c: 3, lit: ["a-muscle"], tok: [{k: "tk-ok", p: "api2mem", w: [0.3, 0.8]}],
+ cap: "The fix returns a defined result instead of an error. A zero total just means zero usage.",
+ ins: {t: "The fix", l: ["total_usage = 0", "  → a defined result, not an error", "", "an edge case first, not the happy path"], hl: [[0.4, 1, "ok"]]}},
+{c: 3, warn: ["a-weight"],
+ cap: "Bug two. A merge had silently dropped the accessory adjustment on starting weight and max weight. I restored it, so the new field didn’t ship by breaking the one beside it.",
+ ins: {t: "Bug: lost in a merge", l: ["starting weight  + accessory adjustment", "max weight       + accessory adjustment", "", "a merge dropped both adjustments", "→ I restored the logic"], hl: [[0.5, 3, "bad"], [0.75, 4, "ok"]]}},
+{c: 3, shot: "hy", lit: ["n-hy"],
+ cap: "Bug three, in HyAdmin. Saving a movement could fail with no message at all. Now it warns when an accessory is required, and a failed save says so.",
+ ins: {t: "Bug: silent save failure", l: ["before: save movement → nothing happens", "after:  accessory required → warning", "        save fails → visible error"], hl: [[0.4, 0, "bad"], [0.7, 1, "ok"], [0.8, 2, "ok"]]}},
+{c: 3, shot: "members", set: {pay: "new"}, lit: ["n-members"],
+ cap: "Bug four, on the members site. A newly added card wasn’t becoming the default payment method. I removed the logic that kept the old card in place.",
+ ins: {t: "Bug: default card", l: ["add a new card", "  before: old card stays default", "  after:  new card becomes default", "", "(display and validation on", " the member site)"], hl: [[0.4, 1, "bad"], [0.6, 2, "ok"]]}},
+
+/* 5 · The member site */
+{c: 4, shot: "members", set: {col: "new"}, lit: ["n-members"],
+ cap: "The members site is Next.js with Tailwind, Radix, Stripe and Cypress. A collection deep link now lands on the LYQUID collection, not a rowing layout with the wrong art.",
+ ins: {t: "Members site", l: ["stack: Next.js, Tailwind, Radix,", "       Stripe, Cypress", "", "deep link → LYQUID collection  ✓", "  (was: rowing layout, wrong art)"], hl: [[0.5, 3, "ok"]]}},
+{c: 4, lit: ["n-members"], fx: "muscle",
+ cap: "On a LYQUID workout, the stat that matters is muscle load, not the efficiency number used for rowing. So the workout page shows muscle load.",
+ ins: {t: "The right stat", l: ["rowing workout   → efficiency", "LYQUID workout   → muscle load", "", "(muscle names and bars are examples)"]}},
+{c: 4, set: {age: true}, lit: ["n-members"],
+ cap: "On the subscription step, a LYQUID admin has to be at least 18, and the page says so up front instead of failing later. I covered it with 8 unit tests.",
+ ins: {t: "Age rule", l: ["subscription step:", "  LYQUID admin must be 18+", "  shown up front, not a late failure", "", "8 unit tests"], hl: [[0.7, 4, "ok"]]}},
+{c: 4,
+ cap: "The PDF viewer at the end of May was a proof of concept.",
+ ins: {t: "PDF viewer", l: ["PDF viewer (end of May):", "  a proof of concept,", "  not a finished feature"]}},
+
+/* 6 · A set becomes a log */
+{c: 5, shot: "machine", lit: ["n-machine"], fx: "handles", tok: [{k: "tk-log", p: "m2s3", w: [0.55, 0.9]}],
+ cap: "Now the main piece. When a member does a strength set, the machine’s firmware writes a log of both handles, 25 samples a second, in protobuf. The logs are stored in S3.",
+ ins: {t: "The firmware log", l: ["source:  LYQUID strength machine", "handles: left + right", "rate:    25 Hz (a sample every 40 ms)", "format:  protobuf (binary)", "stored:  S3"]}},
+{c: 5, fx: "handles", lit: ["n-machine", "n-s3"],
+ cap: "When a set looks wrong, a log file on its own doesn’t help anyone. Someone has to see the hands move. That’s what the firmware team needed, and what I built in HyAdmin.",
+ ins: {t: "The problem", l: ["“this set looks wrong”", "  → a binary file in S3", "  → nobody can read it as is", "", "need: find it, decode it, chart it,", "share it"]}},
+
+/* 7 · Finding the log */
+{c: 6, shot: "diag", set: {search: true}, lit: ["n-hy", "a-diag"], tok: [{k: "tk-id", p: "hy2diag", w: [0.3, 0.8]}],
+ cap: "A firmware engineer searches HyAdmin by workout ID, or by rower ID. The workout ID goes to a NestJS lookup endpoint I built.",
+ ins: {t: "Find the session", l: ["HyAdmin search", "  by workout ID or rower ID", "", "→ NestJS lookup endpoint", "  workout ID → its firmware log"]}},
+{c: 6, set: {s3: "old"}, lit: ["n-s3"], fx: "s3old",
+ cap: "The old path made two S3 list calls, pulled back a broad set of keys, and filtered them in the client.",
+ ins: {t: "Before", l: ["S3 list call 1  → many keys", "S3 list call 2  → more keys", "client code     → filter to one", "", "two round trips, extra keys"], hl: [[0.2, 0], [0.45, 1], [0.7, 2, "bad"]]}},
+{c: 6, set: {s3: "new"}, lit: ["n-s3", "a-diag"], fx: "s3new", tok: [{k: "tk-key", p: "diag2s3", w: [0.05, 0.4]}, {k: "tk-log", p: "s32hy", w: [0.6, 0.9]}],
+ cap: "I replaced that with one exact-prefix lookup. S3 is asked only for keys that start with this workout’s prefix, so the right log comes straight back.",
+ ins: {t: "After", l: ["one S3 lookup with an exact prefix", "  → only this workout’s log", "", "no client-side filtering", "(IDs and key names are examples)"], hl: [[0.5, 1, "ok"]]}},
+
+/* 8 · Decoding it */
+{c: 7, shot: "hy", set: {dec: "run"}, on: ["o-decoder"], lit: ["n-hy"], fx: "conveyor", rows: PKT_OK, dur: 14,
+ cap: "The log is binary protobuf, and I wrote a dependency-free TypeScript decoder for it. It reads the log packet by packet and checks each packet’s header and checksum.",
+ ins: {t: "The decoder", l: ["TypeScript, no protobuf library", "", "for each packet:", "  check the header", "  check the checksum", "  ok → decode the values"], hl: [[0.3, 3], [0.5, 4], [0.7, 5, "ok"]]}},
+{c: 7, set: {dec: "bad"}, on: ["o-decoder"], fx: "conveyor", rows: PKT_BAD, stopOnMiss: true, after: "rest: not charted", dur: 14,
+ cap: "If a packet fails its check, the decoder stops with a clear error instead of charting garbage. It fails loudly, not silently.",
+ ins: {t: "A corrupt log", l: ["packet 004: checksum mismatch", "  → stop", "  → clear error in HyAdmin", "  → no misleading chart", "", "fail loudly, not silently"], hl: [[0.55, 0, "bad"], [0.75, 2, "ok"], [0.85, 3, "ok"]]}},
+{c: 7, set: {dec: "ok", chart: true, sets: true}, lit: ["n-hy"], fx: "draw",
+ cap: "A good log is split into sets by movement state, so each set can be charted on its own. The parser is shared, so the page doesn’t decode the file inline.",
+ ins: {t: "Split into sets", l: ["movement state changes", "  → set boundaries", "", "set 1 | set 2 | set 3", "", "shared parser module;", "the page doesn’t decode inline"]}},
+
+/* 9 · Charting it */
+{c: 8, shot: "hy", fx: "lr", lit: ["n-hy"],
+ cap: "The strength chart shows 7 signals per handle. Left and right can be combined, in contrasting colors, so the two sides stay distinct.",
+ ins: {t: "Set chart (Chart.js)", l: ["7 signals per handle", "left + right combined", "contrasting colors per side", "", "built in order: header and intervals,", "set chart, zoom, hand colors, force,", "sampling, permalink"]}},
+{c: 8, set: {force: true, rom: true}, fx: "zoom",
+ cap: "Force in pounds sits with the position trace, and range-of-motion lines mark the ends of the movement. The y-axis zooms, and zoom stays aligned when more than one chart is on screen.",
+ ins: {t: "Reading a set", l: ["position trace per hand", "force, in pounds", "range-of-motion lines: ends of the rep", "y-axis zoom, aligned across charts"]}},
+{c: 8, set: {dots: true}, fx: "sample",
+ cap: "An hour-long log was a lot of points to plot: about 360,000. I sampled by timestamp, one point per 50 milliseconds, and halved it to about 180,000.",
+ ins: {t: "Time-based sampling", l: ["hour-long log: ~360,000 points", "keep one point per 50 ms (the 20 Hz setting)", "→ ~180,000 points", "", "fewer points to draw, same shape"], hl: [[0.8, 2, "ok"]]}},
+{c: 8, fx: "sample", full: true,
+ cap: "The setting says 20 Hz, but the log has a sample every 40 milliseconds. So in practice it keeps every other sample, 12.5 Hz. That’s why the data halves.",
+ ins: {t: "Why the points halve", l: ["log:      a sample every 40 ms (25 Hz)", "setting:  one point per 50 ms (20 Hz)", "result:   every other sample kept", "          = 12.5 Hz in practice", "          = half the points"], hl: [[0.4, 2], [0.6, 3], [0.75, 4, "ok"]]}},
+{c: 8,
+ cap: "I also memoized the rowing-log parsing, so a re-render doesn’t parse the log again. The strength chart still re-parses the whole log on each set click, about 2.5 seconds for a simulated hour-long log. That’s the next fix.",
+ ins: {t: "Memoization", l: ["rowing log:   parsed once, memoized ✓", "strength log: re-parsed on each set click", "  ~2.5 s, simulated 60-minute log in Node", "", "next fix: memoize the strength parse too"], hl: [[0.3, 0, "ok"], [0.6, 1, "bad"]]}},
+
+/* 10 · Sharing it */
+{c: 9, set: {link: true}, fx: "link", lit: ["n-hy"],
+ cap: "Last, the permalink. A link restores 20 view settings, like signals, smoothing and zoom, so a teammate opens the exact same analysis instead of re-uploading the file.",
+ ins: {t: "Permalink", l: ["URL holds 20 view settings:", "  signals, smoothing, zoom, …", "", "open the link → the same chart", "no re-upload, no re-setup", "", "(the URL shown is an example)"]}},
+{c: 9, shot: "diag", lit: ["n-hy", "n-s3", "a-diag"],
+ cap: "Hydrow’s firmware team used the tool. Going from 360,000 to 180,000 points means fewer points plotted, not a measured speedup.",
+ ins: {t: "Impact", l: ["used by Hydrow’s firmware team  ✓", "points plotted halved            ✓", "", "measured speedup: none"], hl: [[0.3, 0, "ok"], [0.45, 1, "ok"], [0.7, 3, "bad"]]}},
+
+/* 11 · Testing and reliability */
+{c: 10, shot: "wide", lit: ["o-tests", "n-members"],
+ cap: "How I tested: 15 Jest end-to-end tests on the API flows, 8 unit tests on the member-site age check, and pull requests small enough to review.",
+ ins: {t: "How I checked my work", l: ["15 Jest end-to-end tests (API)", "8 unit tests (members site)", "small, reviewable PRs", "edge cases first: zero usage,", "  a corrupt packet, a dropped merge"]}},
+{c: 10, shot: "diag", lit: ["n-s3", "n-hy"],
+ cap: "With slow or flaky dependencies in mind, the S3 lookup asks only for what it needs, and the decoder checks every packet and fails loudly.",
+ ins: {t: "Dependencies", l: ["ask S3 for less: exact-prefix lookup", "trust nothing: header + checksum", "fail loudly: clear error, no chart"]}},
+{c: 10, shot: "hy", lit: ["n-hy"],
+ cap: "Other HyAdmin work: multi-column sorting for program sequences, accessory-requirement checks, modality filters for badges and collections, and integer-versus-decimal checks on safety parameters.",
+ ins: {t: "More HyAdmin work", l: ["program sequences: default +", "  multi-column sorting", "movements: accessory-required warning", "badges: filter by modality", "collections: modality, LYQUID image,", "  banners (one shared form section)", "safety params: integer vs decimal"]}},
+
+/* 12 · The whole workout */
+{c: 11, shot: "wide", set: {search: true, s3: "new", dec: "ok", chart: true, sets: true, force: true, rom: true, link: true}, fx: "trip", dur: 17,
+ cap: "The whole workout: authored in Allegrow, stored by the API, shown on the members site, performed on the machine, logged to S3, found by workout ID, decoded and checked, then charted and shared in HyAdmin.",
+ ins: {t: "End to end", all: true, l: ["1  Allegrow: rules block bad videos", "2  API: tags, history, stats, weight", "3  Members site: collection, muscle load", "4  machine: 25 Hz protobuf log → S3", "5  HyAdmin: search by workout ID", "6  one exact-prefix S3 lookup", "7  decoder: header + checksum", "8  sampled chart, permalink"],
+  hl: [[0.05, 0], [0.18, 1], [0.32, 2], [0.48, 3], [0.62, 4], [0.7, 5], [0.8, 6], [0.9, 7]]}},
+{c: 11, lit: ["n-allegrow", "n-api", "n-hy", "n-members"],
+ cap: "In short: I worked across four codebases for LYQUID. The main piece is the firmware diagnostics tool. It finds the log by workout ID, decodes and validates it, and charts it so the firmware team can read a set.",
+ ins: {t: "In short", all: true, l: ["At Hydrow I worked on LYQUID, the", "strength product, across four codebases:", "the authoring studio, the NestJS workout", "API, the HyAdmin console and the member", "site. The main piece is a diagnostics", "tool for the firmware team. It finds a", "session’s log in S3 by workout ID,", "decodes the protobuf with header and", "checksum checks, and charts both handles.", "I covered the API work with 15", "end-to-end tests."]}}
+];
+
+(() => {
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+const W = document.getElementById("world");
+const $ = id => document.getElementById(id);
+function el(tag, a, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  if (a) for (const k in a) e.setAttribute(k, a[k]);
+  if (text != null) e.textContent = text;
+  (parent || W).appendChild(e);
+  return e;
+}
+const g = (id, cls, parent, style) => el("g", Object.assign(id ? {id} : {}, cls ? {class: cls} : {}, style ? {style} : {}), parent);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+
+/* ================= the world ================= */
+const RX = 480;
+const STATIONS = {"a-video": 175, "a-history": 233, "a-stats": 291, "a-routine": 349, "a-weight": 407, "a-muscle": 465, "a-diag": 523};
+const dbFrom = y => [[RX, y], [RX, 700], [560, 700]];
+const PATHS = {
+  al2api: [[400, 175], [RX, 175]],
+  dbVideo: dbFrom(175), dbHistory: dbFrom(233), dbStats: dbFrom(291), dbWeight: dbFrom(407),
+  api2mem: [[RX, 465], [460, 465], [460, 700], [400, 700]],
+  m2s3: [[1230, 200], [1290, 200]],
+  hy2diag: [[994, 462], [945, 462], [945, 523], [895, 523]],
+  diag2s3: [[895, 523], [945, 523], [945, 350], [1415, 350], [1415, 330]],
+  s32hy: [[1415, 330], [1415, 462]]
+};
+PATHS.trip = [].concat(PATHS.al2api, [[RX, 465], [460, 465], [460, 700], [400, 700], [420, 872], [945, 872], [945, 200], [1100, 200], [1290, 200], [1415, 200], [1415, 462], [1265, 620]]);
+const NCHIP = 8, NDOT = 80;
+const S3KEYS = ["4801", "4803", "4806", "4809", "4812", "4815", "4818", "4820"], S3T = 4;
+const AL_LABELS = ["squat · 1 set", "row · 1 set", "press · 3 sets", "lunge · 1 set"];
+const SETW = [[0.02, 0.3], [0.36, 0.64], [0.7, 0.98]];
+const CX0 = 1010, CXW = 515;
+
+function trace(amp, phase, base) {
+  const pts = [];
+  for (let i = 0; i < 240; i++) {
+    const t = i / 239; let y = base;
+    for (const [a, b] of SETW) if (t >= a && t <= b) { const u = (t - a) / (b - a); y = base - amp * (1 - Math.cos(2 * Math.PI * 4 * u + phase)) / 2 * Math.min(1, u * 12, (1 - u) * 12); }
+    pts.push([CX0 + t * CXW, y]);
+  }
+  return pts;
+}
+function forceTrace() {
+  const pts = [];
+  for (let i = 0; i < 240; i++) {
+    const t = i / 239; let y = 734;
+    for (const [a, b] of SETW) if (t >= a && t <= b) { const u = (t - a) / (b - a); y = 734 - 32 * Math.max(0, Math.sin(2 * Math.PI * 4 * u)); }
+    pts.push([CX0 + t * CXW, y]);
+  }
+  return pts;
+}
+
+function build() {
+  const defs = el("defs");
+  const pat = el("pattern", {id: "grid", width: 40, height: 40, patternUnits: "userSpaceOnUse"}, defs);
+  el("path", {d: "M40 0H0V40", fill: "none", stroke: "var(--st-grid)", "stroke-width": 1}, pat);
+  const cp = el("clipPath", {id: "chartClip"}, defs);
+  el("rect", {x: 996, y: 496, width: 542, height: 246, rx: 10}, cp);
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, class: "w-bg"});
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, fill: "url(#grid)"});
+
+  /* ---------- Allegrow ---------- */
+  const al = g("n-allegrow", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 40, y: 70, width: 360, height: 380, rx: 16, class: "box"}, al);
+  el("text", {x: 64, y: 106, class: "t1b"}, al, "Allegrow");
+  el("text", {x: 64, y: 128, class: "t3"}, al, "authoring studio · Next.js, MUI, Mux");
+  el("text", {x: 64, y: 154, class: "t2", id: "alTag"}, al, "video tag: SINGLE SET");
+  for (let i = 0; i < 4; i++) {
+    const y = 166 + i * 40;
+    el("rect", {x: 58, y, width: 324, height: 32, rx: 8, class: "fill-panel2", stroke: "var(--st-line)", id: "alr" + i}, al);
+    el("text", {x: 72, y: y + 21, class: "tm", id: "all" + i}, al, AL_LABELS[i]);
+    el("text", {x: 368, y: y + 22, "text-anchor": "end", id: "ar" + i, style: "font:700 15px var(--f-mono);fill:var(--st-muted)"}, al, "");
+  }
+  el("text", {x: 64, y: 340, id: "alMsg", style: "font:700 12.5px var(--f-mono);fill:var(--c-bad)"}, al, "");
+  el("rect", {x: 58, y: 352, width: 324, height: 32, rx: 8, class: "fill-panel2", stroke: "var(--st-line)"}, al);
+  el("text", {x: 72, y: 373, class: "tm", id: "alPub"}, al, "publish: now");
+  el("text", {x: 64, y: 408, class: "t2s", id: "alSaved"}, al, "");
+  el("text", {x: 64, y: 434, class: "t2s"}, al, "used by producers, not engineers");
+
+  /* ---------- Members site ---------- */
+  const mb = g("n-members", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 40, y: 490, width: 360, height: 360, rx: 16, class: "box"}, mb);
+  el("text", {x: 64, y: 526, class: "t1b"}, mb, "Members site");
+  el("text", {x: 64, y: 548, class: "t3"}, mb, "Next.js, Tailwind, Radix, Stripe, Cypress");
+  el("rect", {x: 58, y: 562, width: 324, height: 56, rx: 10, class: "fill-panel2", stroke: "var(--st-line)"}, mb);
+  el("rect", {x: 66, y: 570, width: 52, height: 40, rx: 6, id: "colArt", fill: "var(--st-line)"}, mb);
+  el("text", {x: 130, y: 586, class: "tsm", style: "font-weight:600"}, mb, "LYQUID collection");
+  el("text", {x: 130, y: 605, class: "t2s", id: "colT"}, mb, "");
+  el("text", {x: 64, y: 642, class: "t2"}, mb, "workout stat: muscle load");
+  ["legs", "back", "chest", "arms"].forEach((m, i) => {
+    const y = 652 + i * 18;
+    el("text", {x: 64, y: y + 9, class: "t2s"}, mb, m);
+    el("rect", {x: 120, y, width: 250, height: 10, rx: 4, fill: "var(--st-panel2)"}, mb);
+    el("rect", {x: 120, y, width: 0, height: 10, rx: 4, id: "mb" + i, fill: "var(--c-db)"}, mb);
+  });
+  el("rect", {x: 58, y: 730, width: 324, height: 40, rx: 9, class: "fill-panel2", stroke: "var(--st-line)"}, mb);
+  el("text", {x: 72, y: 755, class: "tm", id: "payT"}, mb, "");
+  el("rect", {x: 58, y: 780, width: 324, height: 40, rx: 9, class: "fill-panel2", stroke: "var(--st-line)"}, mb);
+  el("text", {x: 72, y: 805, class: "tm", id: "ageT"}, mb, "");
+  el("text", {x: 64, y: 842, class: "t2s"}, mb, "what a member sees");
+
+  /* ---------- Workout API ---------- */
+  const api = g("n-api", "node", null, "--acc:var(--c-server)");
+  el("rect", {x: 450, y: 70, width: 470, height: 780, rx: 18, class: "box"}, api);
+  el("text", {x: 474, y: 106, class: "t1b"}, api, "Workout API");
+  el("text", {x: 474, y: 128, class: "t3"}, api, "NestJS · TypeORM · PostgreSQL · Redis");
+
+  const wires = g("wires");
+  ["al2api", "api2mem", "m2s3", "hy2diag", "diag2s3", "s32hy"].forEach(k => el("polyline", {id: "w-" + k, class: "wire", points: PATHS[k].map(p => p.join(",")).join(" ")}, wires));
+  el("line", {x1: RX, y1: 160, x2: RX, y2: 700, stroke: "var(--st-line)", "stroke-width": 3, "stroke-linecap": "round"});
+  const station = (id, t, s) => {
+    const y = STATIONS[id] - 23;
+    const n = g(id, "node", null, "--acc:var(--c-server)");
+    el("rect", {x: 505, y, width: 390, height: 46, rx: 12, class: "box"}, n);
+    el("text", {x: 522, y: y + 20, class: "t1"}, n, t);
+    el("text", {x: 522, y: y + 38, class: "t2"}, n, s);
+    el("circle", {cx: RX, cy: y + 23, r: 6, fill: "var(--st-line)"});
+  };
+  station("a-video", "Workout video", "+ body-focus tags (sync job copies)");
+  station("a-history", "History by workout ID", "one workout, not a scan");
+  station("a-stats", "Workout by ID", "+ interval stats");
+  station("a-routine", "Custom routine by ID", "athlete-developed routines");
+  station("a-weight", "Weight fields", "max weight · 1RM in newtons");
+  station("a-muscle", "Muscle usage", "Svexa path · zero-total fix");
+  station("a-diag", "Diagnostics lookup", "workout ID → firmware log");
+  const db = g("n-db", "node", null, "--acc:var(--c-db)");
+  el("path", {d: "M540 640v120a160 22 0 0 0 320 0v-120", class: "box"}, db);
+  el("ellipse", {cx: 700, cy: 640, rx: 160, ry: 22, class: "box"}, db);
+  el("text", {x: 700, y: 694, "text-anchor": "middle", class: "t1b"}, db, "PostgreSQL");
+  el("text", {x: 700, y: 718, "text-anchor": "middle", class: "t2"}, db, "through TypeORM");
+  const ts = g("o-tests", "node opt", null, "--acc:var(--c-fix)");
+  el("rect", {x: 505, y: 790, width: 390, height: 40, rx: 10, fill: "color-mix(in srgb, var(--c-fix) 16%, var(--st-panel))", stroke: "var(--c-fix)"}, ts);
+  el("text", {x: 700, y: 815, "text-anchor": "middle", style: "font:700 13px var(--f-mono);fill:var(--c-fix)"}, ts, "15 Jest end-to-end tests · 9 PRs merged");
+
+  /* ---------- machine ---------- */
+  const mc = g("n-machine", "node", null, "--acc:var(--c-tok)");
+  el("rect", {x: 970, y: 70, width: 260, height: 260, rx: 16, class: "box"}, mc);
+  el("text", {x: 990, y: 100, class: "t1"}, mc, "LYQUID machine");
+  el("text", {x: 990, y: 120, class: "t2"}, mc, "strength · two handles");
+  el("rect", {x: 1030, y: 140, width: 140, height: 16, rx: 6, fill: "var(--st-panel2)", stroke: "var(--st-line)"}, mc);
+  el("circle", {cx: 1100, cy: 148, r: 9, fill: "var(--st-line)"}, mc);
+  [["L", 1050, "var(--c-client)"], ["R", 1150, "var(--c-server)"]].forEach(([s, x, c]) => {
+    el("line", {x1: 1100, y1: 152, x2: x, y2: 262, id: "cab" + s, stroke: "var(--st-muted)", "stroke-width": 2}, mc);
+    el("rect", {x: x - 22, y: 256, width: 44, height: 12, rx: 6, id: "hnd" + s, fill: c}, mc);
+    el("text", {x, y: 290, "text-anchor": "middle", class: "t2s"}, mc, s === "L" ? "left" : "right");
+  });
+  el("text", {x: 990, y: 318, class: "t2s"}, mc, "firmware log: 25 Hz, protobuf");
+
+  /* ---------- S3 ---------- */
+  const s3 = g("n-s3", "node", null, "--acc:var(--c-db)");
+  el("rect", {x: 1270, y: 70, width: 290, height: 260, rx: 16, class: "box"}, s3);
+  el("text", {x: 1290, y: 100, class: "t1"}, s3, "S3 · firmware logs");
+  S3KEYS.forEach((k, i) => {
+    const y = 114 + i * 24;
+    el("rect", {x: 1286, y, width: 258, height: 20, rx: 5, class: "fill-panel2", id: "kr" + i}, s3);
+    el("text", {x: 1296, y: y + 14, class: "tm", style: "font-size:11px", id: "kt" + i}, s3, "log · workout " + k);
+  });
+  el("text", {x: 1290, y: 322, class: "t2s", id: "s3T"}, s3, "");
+
+  /* ---------- HyAdmin ---------- */
+  const hy = g("n-hy", "node", null, "--acc:var(--c-ai)");
+  el("rect", {x: 970, y: 370, width: 590, height: 480, rx: 16, class: "box"}, hy);
+  el("text", {x: 994, y: 404, class: "t1b"}, hy, "HyAdmin");
+  el("text", {x: 1110, y: 404, class: "t3"}, hy, "operations console · Next.js, MUI, Chart.js");
+  el("rect", {x: 994, y: 442, width: 262, height: 40, rx: 9, class: "fill-panel2", stroke: "var(--st-line)"}, hy);
+  el("text", {x: 1008, y: 467, class: "tm", id: "hySearch"}, hy, "");
+  el("rect", {x: 1270, y: 442, width: 270, height: 40, rx: 9, class: "fill-panel2", stroke: "var(--st-line)", id: "hyDecR"}, hy);
+  el("text", {x: 1284, y: 467, class: "tm", id: "hyDec", style: "font-size:11.5px"}, hy, "");
+  el("rect", {x: 994, y: 494, width: 546, height: 250, rx: 10, class: "fill-panel2", stroke: "var(--st-line)"}, hy);
+  el("text", {x: 1006, y: 513, class: "t2s"}, hy, "set chart · left + right");
+  el("text", {x: 1530, y: 513, class: "t2s", "text-anchor": "end", id: "ptsT"}, hy, "");
+  const ch = g("o-chart", "opt", hy);
+  const clipG = g(null, null, ch); clipG.setAttribute("clip-path", "url(#chartClip)");
+  const tr = g("traces", null, clipG);
+  const pl = (pts, a) => el("polyline", Object.assign({points: pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), fill: "none", "stroke-linejoin": "round"}, a), tr);
+  const rom = g("o-rom", "opt", tr);
+  [550, 650].forEach(y => el("line", {x1: 1004, x2: 1530, y1: y, y2: y, stroke: "var(--c-fix)", "stroke-dasharray": "5 5", "stroke-width": 1.5}, rom));
+  el("text", {x: 1528, y: 666, "text-anchor": "end", class: "t2s", style: "fill:var(--c-fix)"}, rom, "range of motion");
+  pl(trace(92, 0.35, 650), {id: "lineR", stroke: "var(--c-server)", "stroke-width": 2.5, opacity: 0.95});
+  pl(trace(100, 0, 650), {id: "lineL", stroke: "var(--c-client)", "stroke-width": 2.5});
+  const fo = g("o-force", "opt", tr);
+  const fp = forceTrace();
+  el("polyline", {points: fp.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), fill: "none", stroke: "var(--c-tok)", "stroke-width": 2, "stroke-dasharray": "4 3"}, fo);
+  el("text", {x: 1006, y: 694, class: "t2s", style: "fill:var(--c-tok)"}, fo, "force (lb)");
+  const dots = g("o-dots", "opt", tr);
+  const Lp = trace(100, 0, 650);
+  for (let i = 0; i < NDOT; i++) { const p = Lp[Math.round((i + 0.5) / NDOT * 239)]; el("circle", {cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: 2.6, id: "dt" + i, fill: "var(--c-tok)"}, dots); }
+  const st = g("o-sets", "opt", ch);
+  [0.33, 0.67].forEach(t => el("line", {x1: CX0 + t * CXW, x2: CX0 + t * CXW, y1: 522, y2: 740, stroke: "var(--st-muted)", "stroke-dasharray": "3 5"}, st));
+  SETW.forEach(([a, b], i) => el("text", {x: CX0 + (a + b) / 2 * CXW, y: 534, "text-anchor": "middle", class: "t2s", id: "setL" + i}, st, "set " + (i + 1)));
+  [["sampling 20 Hz", 994, 128], ["left + right", 1130, 112], ["force (lb)", 1250, 104], ["zoom y", 1362, 86]].forEach(([t, x, w], i) => {
+    el("rect", {x, y: 756, width: w, height: 32, rx: 8, class: "fill-panel2", stroke: "var(--st-line)", id: "cc" + i}, hy);
+    el("text", {x: x + w / 2, y: 777, "text-anchor": "middle", class: "tm", style: "font-size:11px"}, hy, t);
+  });
+  el("rect", {x: 994, y: 800, width: 546, height: 36, rx: 9, class: "fill-panel2", stroke: "var(--st-line)", id: "linkR"}, hy);
+  el("text", {x: 1008, y: 823, class: "tm", style: "font-size:11px", id: "hyLink"}, hy, "");
+
+  /* decoder overlay */
+  const dc = g("o-decoder", "opt", hy);
+  el("rect", {x: 994, y: 494, width: 546, height: 250, rx: 10, style: "fill:var(--st-panel2)", stroke: "var(--c-ai)"}, dc);
+  el("text", {x: 1006, y: 516, class: "t1", style: "font-size:15px"}, dc, "Decoder · one packet at a time");
+  el("text", {x: 1006, y: 690, class: "t2s"}, dc, "binary log");
+  el("text", {x: 1006, y: 708, class: "tm", style: "font-size:11px", id: "decC"}, dc, "");
+  el("rect", {x: 1195, y: 556, width: 14, height: 150, rx: 7, id: "dGate", fill: "var(--c-ai)"}, dc);
+  el("text", {x: 1202, y: 548, "text-anchor": "middle", class: "t2s"}, dc, "header + checksum");
+  el("rect", {x: 1380, y: 552, width: 146, height: 72, rx: 10, fill: "none", stroke: "var(--c-db)", "stroke-dasharray": "5 4"}, dc);
+  el("text", {x: 1390, y: 569, class: "t2s", id: "decK", style: "fill:var(--c-db)"}, dc, "");
+  el("rect", {x: 1380, y: 636, width: 146, height: 72, rx: 10, fill: "none", stroke: "var(--c-bad)", "stroke-dasharray": "5 4"}, dc);
+  el("text", {x: 1390, y: 653, class: "t2s", id: "decF", style: "fill:var(--c-bad)"}, dc, "");
+  el("text", {x: 1006, y: 738, id: "decErr", style: "font:700 12px var(--f-mono);fill:var(--c-bad)"}, dc, "");
+  for (let i = 0; i < NCHIP; i++) {
+    const c = g("chip" + i, "chip", dc);
+    el("rect", {x: -66, y: -12, width: 132, height: 24, rx: 6, class: "chip-r"}, c);
+    el("text", {x: 0, y: 4, "text-anchor": "middle", class: "chip-t"}, c, "");
+  }
+
+  /* ---------- packets ---------- */
+  const tok = (id, label, w, cls) => {
+    const t = g(id, "tok" + (cls ? " " + cls : ""));
+    el("rect", {x: -w / 2, y: -17, width: w, height: 34, rx: 10, class: "tb-r"}, t);
+    el("text", {x: 0, y: 5, "text-anchor": "middle", class: "tb-t"}, t, label);
+    return t;
+  };
+  tok("tk-video", "video + tags", 132); tok("tk-q", "query", 76); tok("tk-hist", "history (1 workout)", 182);
+  tok("tk-stats", "interval stats", 140); tok("tk-1rm", "1RM (newtons)", 140); tok("tk-err", "ERROR: divide by zero", 200, "bad");
+  tok("tk-ok", "0, not an error", 150, "fix"); tok("tk-id", "workout ID 4812", 156); tok("tk-key", "exact prefix 4812", 172);
+  tok("tk-log", "log.pb", 80); tok("tk-trip", "workout", 96);
+}
+
+/* ================= engine ================= */
+const SHOTS = {wide: [800, 450, 1600], allegrow: [330, 270, 840], api: [690, 350, 860], apiAll: [700, 450, 1080], members: [330, 660, 840], machine: [1250, 240, 860], diag: [1080, 420, 1120], hy: [1265, 612, 860]};
+const CARRY = {shot: "wide", s3: "none", col: "none", pay: "none", age: false, tests: false, chart: false, force: false, rom: false, sets: false, link: false, dots: false, samp: "raw", dec: "idle", search: false, pub: false};
+const SPEEDS = [0.75, 1, 1.25, 1.5];
+const words = s => s.replace(/`/g, "").split(/\s+/).length;
+let resolved = [], starts = [], TOTAL = 0;
+function prep() {
+  let st = Object.assign({}, CARRY), ins = null, t = 0;
+  BEATS.forEach((b, i) => {
+    st = Object.assign({}, st, b.set || {});
+    if (b.shot) st.shot = b.shot;
+    if (b.ins) ins = b.ins;
+    b.dur = b.dur || Math.min(17, Math.max(5.5, words(b.cap) / 2.45 + 2));
+    resolved[i] = {st: Object.assign({}, st), ins};
+    starts[i] = t; t += b.dur;
+  });
+  TOTAL = t;
+}
+const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+const fmtN = n => Math.round(n).toLocaleString("en-US");
+function pathPoint(pts, u) {
+  let L = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let r = clamp(u, 0, 1) * L;
+  for (let i = 0; i < seg.length; i++) { if (r <= seg[i] || i === seg.length - 1) { const k = seg[i] ? r / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } r -= seg[i]; }
+  return pts[pts.length - 1];
+}
+function specPts(s) { if (s.at) return [s.at, s.at]; if (s.p === "rail") return [[RX, s.y[0]], [RX, s.y[1]]]; return PATHS[s.p]; }
+function camScale(name) { return name !== "wide" && $("stage").clientWidth < 600 ? 0.8 : 1; }
+function vb(name) { const [cx, cy, w0] = SHOTS[name]; const w = w0 * camScale(name), h = w * 9 / 16; return [cx - w / 2, cy - h / 2, w, h]; }
+
+let t = 0, playing = false, cur = -1, speedI = 1, voice = false, speechDone = true, lastNow = performance.now(), dirty = true, started = false;
+const touched = new Set();
+const OPT_ALL = () => W.querySelectorAll(".opt");
+
+function richCap(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function beatAt(time) { let i = 0; while (i < BEATS.length - 1 && starts[i + 1] <= time) i++; return i; }
+const DEC_T = {idle: "decoder: waiting for a log", run: "decoder: checking packets…", bad: "decoder: checking packets…", ok: "decoder: header ✓  checksum ✓"};
+const S3_T = {none: "", old: "2 list calls, then filter in the client", new: "1 exact-prefix lookup → 1 log"};
+const COL_T = {none: "deep link → ?", old: "deep link → rowing layout ✕", new: "deep link → LYQUID layout ✓"};
+const PAY_T = {none: "payment methods", old: "new card added · old card default ✕", new: "new card → default payment ✓"};
+
+function enter(i) {
+  const b = BEATS[i], R = resolved[i], st = R.st;
+  touched.forEach(e => { e.removeAttribute("style"); }); touched.clear();
+  W.querySelectorAll(".node").forEach(n => n.classList.remove("lit", "warn"));
+  (b.lit || []).forEach(id => { const n = $(id); if (n) n.classList.add("lit"); });
+  (b.warn || []).forEach(id => { const n = $(id); if (n) n.classList.add("warn"); });
+  OPT_ALL().forEach(o => o.classList.remove("on"));
+  const on = new Set(b.on || []);
+  ["tests", "chart", "force", "rom", "sets", "dots"].forEach(k => { if (st[k]) on.add(k === "tests" ? "o-tests" : "o-" + k); });
+  on.forEach(id => { const o = $(id); if (o) o.classList.add("on"); });
+  /* text state */
+  $("alTag").textContent = b.tag || "video tag: SINGLE SET";
+  for (let k = 0; k < 4; k++) { $("all" + k).textContent = (b.labels || AL_LABELS)[k]; $("ar" + k).textContent = ""; }
+  $("alMsg").textContent = "";
+  $("alPub").textContent = st.pub ? "publish: Mon 6:00 AM (scheduled)" : "publish: now";
+  $("alSaved").textContent = st.pub ? "draft saved 10:42 AM" : "";
+  $("colT").textContent = COL_T[st.col]; $("colArt").setAttribute("fill", st.col === "new" ? "var(--c-db)" : "var(--st-line)");
+  for (let k = 0; k < 4; k++) $("mb" + k).setAttribute("width", st.col === "new" && i > BEATS.findIndex(x => x.fx === "muscle") ? [225, 175, 125, 88][k] : 0);
+  $("payT").textContent = PAY_T[st.pay]; $("payT").style.fill = st.pay === "new" ? "var(--c-fix)" : ""; touched.add($("payT"));
+  $("ageT").textContent = st.age ? "LYQUID admin: must be 18+ ✓" : "subscription step";
+  $("s3T").textContent = S3_T[st.s3];
+  $("hySearch").textContent = st.search ? "workout ID: 4812" : "search: workout or rower ID";
+  $("hyDec").textContent = DEC_T[st.dec];
+  $("ptsT").textContent = st.chart ? (st.dots ? "points: ~180,000" : "") : "";
+  $("hyLink").textContent = st.link ? "…/strength-log?workout=4812&signals=…&zoom=…" : "permalink: —";
+  $("decErr").textContent = ""; $("decK").textContent = ""; $("decF").textContent = ""; $("decC").textContent = "";
+  $("traces").removeAttribute("transform");
+  if (st.dots) for (let k = 1; k < NDOT; k += 2) style($("dt" + k), {opacity: 0});
+  W.querySelectorAll(".chip").forEach(c => c.setAttribute("class", "chip"));
+  W.querySelectorAll(".wire").forEach(w => w.classList.remove("hot"));
+  (b.tok || []).forEach(s => { if (s.p && s.p !== "rail") { const w = $("w-" + s.p); if (w) w.classList.add("hot"); } });
+  W.querySelectorAll(".tok").forEach(x => x.classList.remove("on"));
+  const ch = CHAPTERS[b.c];
+  $("chTag").textContent = `${b.c + 1}. ${ch.name}`;
+  $("capK").textContent = `Chapter ${b.c + 1} of ${CHAPTERS.length} · ${ch.name}`;
+  $("capT").innerHTML = richCap(b.cap);
+  $("asks").innerHTML = ch.asks && ch.asks.length ? "<b>Answers:</b>" + ch.asks.map(a => `<span>${esc(a)}</span>`).join("") : "";
+  const ins = R.ins || {t: "", l: []};
+  $("insT").textContent = ins.t;
+  $("insB").innerHTML = ins.l.map(l => `<div class="ln">${esc(l) || "&nbsp;"}</div>`).join("");
+  document.querySelectorAll(".chb").forEach((x, k) => x.setAttribute("aria-current", k === b.c ? "true" : "false"));
+  if (playing && voice) speak(b.cap); else speechDone = true;
+}
+
+function frameAt(time, now) {
+  const i = beatAt(time);
+  if (i !== cur) { enter(i); cur = i; }
+  const b = BEATS[i], lt = time - starts[i], p = clamp(lt / b.dur, 0, 1);
+  const prevShot = i > 0 ? resolved[i - 1].st.shot : resolved[i].st.shot;
+  const a = vb(prevShot), z = vb(resolved[i].st.shot), k = RM ? 1 : ease(clamp(lt / 1.15, 0, 1));
+  W.setAttribute("viewBox", a.map((v, j) => (v + (z[j] - v) * k).toFixed(1)).join(" "));
+  const byId = {};
+  (b.tok || []).forEach(s => (byId[s.k] = byId[s.k] || []).push(s));
+  for (const id in byId) {
+    const specs = byId[id], node = $(id);
+    const vis = specs.some(s => !s.show || (p >= s.show[0] && p <= s.show[1]));
+    node.classList.toggle("on", vis);
+    let s = specs.find(x => x.w && p >= x.w[0] && p <= x.w[1]) || specs.filter(x => !x.w || p > x.w[1]).pop() || specs[0];
+    const w = s.w || [0.12, 0.72];
+    const u = s.at ? 1 : ease(clamp((p - w[0]) / (w[1] - w[0]), 0, 1));
+    const [x, y] = pathPoint(specPts(s), s.rev ? 1 - u : u);
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  }
+  const lines = $("insB").children, ins = resolved[i].ins;
+  if (ins) {
+    const n = lines.length, show = ins.all ? n : Math.max(1, Math.ceil(n * clamp(p / 0.5, 0, 1)));
+    for (let j = 0; j < n; j++) lines[j].classList.toggle("show", j < show);
+    if (ins === b.ins && ins.hl) ins.hl.forEach(([pp, ln, cls]) => { if (lines[ln]) lines[ln].classList.toggle(cls || "hl", p >= pp); });
+  }
+  if (b.fx && FX[b.fx]) FX[b.fx](RM && b.fx !== "trip" && b.fx !== "handles" ? Math.max(p, 0.999) : p, lt, b, now || 0);
+  $("scrub").value = Math.round(time / TOTAL * 1000);
+  $("time").textContent = `${fmt(time)} / ${fmt(TOTAL)}`;
+}
+
+const style = (e, s) => { touched.add(e); Object.assign(e.style, s); };
+function chipSet(i, pos, label, cls, op) {
+  const c = $("chip" + i); if (!c) return;
+  touched.add(c); c.style.opacity = op;
+  c.setAttribute("transform", `translate(${pos[0].toFixed(1)} ${pos[1].toFixed(1)})`);
+  c.lastChild.textContent = label;
+  c.setAttribute("class", "chip" + (cls ? " " + cls : ""));
+}
+function lineLen(e) { try { return e.getTotalLength(); } catch (x) { return 1200; } }
+const FX = {
+  cycle(p) { const ids = ["n-allegrow", "n-api", "n-machine", "n-s3", "n-hy", "n-members"]; const k = Math.min(ids.length - 1, Math.floor(p * 6.6)); ids.forEach((id, j) => $(id).classList.toggle("lit", j === k || p > .93)); },
+  rules(p, lt, b) {
+    if (b.tag) $("alTag").textContent = b.tag;
+    let bad = false;
+    b.check.forEach(([mark, cls], k) => {
+      const on = p > 0.15 + k * 0.15;
+      $("ar" + k).textContent = on ? mark : "";
+      style($("ar" + k), {fill: on ? (cls === "bad" ? "var(--c-bad)" : "var(--c-db)") : ""});
+      style($("alr" + k), {stroke: on && cls === "bad" ? "var(--c-bad)" : ""});
+      if (on && cls === "bad") bad = true;
+    });
+    $("alMsg").textContent = bad && p > 0.15 + (b.check.length - 1) * 0.15 + 0.05 ? b.msg : "";
+  },
+  publish(p) {
+    const full = "publish: Mon 6:00 AM (scheduled)", k = clamp((p - 0.15) / 0.35, 0, 1);
+    $("alPub").textContent = p < 0.15 ? "publish: now" : full.slice(0, Math.max(9, Math.round(full.length * k)));
+    $("alSaved").textContent = p > 0.62 ? "draft saved 10:42 AM ✓" : p > 0.52 ? "saving…" : "";
+  },
+  muscle(p) { const k = ease(clamp((p - 0.1) / 0.5, 0, 1)); [225, 175, 125, 88].forEach((w, i) => $("mb" + i).setAttribute("width", (w * k).toFixed(1))); },
+  handles(p, lt, b, now) {
+    const ph = (now / 420);
+    [["L", 1050, 0], ["R", 1150, 0.5]].forEach(([s, x, d]) => {
+      const y = 228 + 30 * Math.sin(ph + d);
+      $("hnd" + s).setAttribute("y", (y - 6).toFixed(1)); $("cab" + s).setAttribute("y2", y.toFixed(1));
+    });
+  },
+  s3old(p) {
+    const n = S3KEYS.length;
+    for (let i = 0; i < n; i++) {
+      const lit = p > 0.08 + i * 0.06, fade = p > 0.66 && i !== S3T;
+      style($("kr" + i), {fill: lit ? (fade ? "var(--st-panel)" : i === S3T && p > 0.66 ? "color-mix(in srgb, var(--c-db) 35%, var(--st-panel2))" : "color-mix(in srgb, var(--c-tok) 22%, var(--st-panel2))") : ""});
+      style($("kt" + i), {opacity: fade ? 0.3 : 1});
+    }
+    $("s3T").textContent = p < 0.34 ? "list call 1…" : p < 0.62 ? "list call 2…" : "filtered in the client → 1 kept";
+  },
+  s3new(p) {
+    for (let i = 0; i < S3KEYS.length; i++) {
+      const hit = i === S3T && p > 0.32;
+      style($("kr" + i), {fill: hit ? "color-mix(in srgb, var(--c-db) 35%, var(--st-panel2))" : ""});
+      style($("kt" + i), {opacity: p > 0.32 && !hit ? 0.3 : 1});
+    }
+    $("s3T").textContent = p > 0.32 ? "1 exact-prefix lookup → 1 log" : "lookup: prefix 4812…";
+  },
+  conveyor(p, lt, b) {
+    const rows = b.rows, n = rows.length, span = 0.82, gap = span / n;
+    const S = [1080, 630], G = [1202, 630], K = [1453, 596], F = [1453, 680];
+    let m = 0, f = 0, stop = false, gateFill = "";
+    for (let i = n; i < NCHIP; i++) chipSet(i, S, "", "", 0);
+    rows.forEach(([label, hit], i) => {
+      const s0 = 0.03 + i * gap;
+      if (stop) { chipSet(i, S, label, "ghost", 0); return; }
+      if (p < s0) { chipSet(i, S, label, "", (i === 0 || p >= s0 - gap) ? 1 : 0); return; }
+      const a = clamp((p - s0) / (gap * 0.5), 0, 1), c = clamp((p - s0 - gap * 0.5) / (gap * 0.42), 0, 1);
+      let pos, cls = "", op = 1;
+      if (a < 1) pos = lerp(S, G, ease(a));
+      else { pos = lerp(G, hit ? [K[0], K[1] + (Math.min(m, 3) - 1.5) * 5] : F, ease(c)); cls = hit ? "hit" : "miss"; if (c < 0.4) gateFill = hit ? "var(--c-db)" : "var(--c-bad)"; }
+      if (c >= 1) { if (hit) m++; else f++; }
+      chipSet(i, pos, label, cls, op);
+      if (b.stopOnMiss && f >= 1) stop = true;
+    });
+    if (stop && b.after) { chipSet(n, S, b.after, "ghost", 1); $("decErr").textContent = "✕ packet 004: checksum mismatch → clear error, no chart"; $("hyDec").textContent = "decoder: ✕ corrupt log"; style($("hyDecR"), {stroke: "var(--c-bad)"}); }
+    style($("dGate"), {fill: gateFill});
+    $("decC").textContent = `${n} packets`;
+    $("decK").textContent = `valid: ${m}`; $("decF").textContent = `corrupt: ${f}`;
+    if (!b.stopOnMiss && p > 0.9) $("hyDec").textContent = DEC_T.ok;
+  },
+  draw(p) {
+    const k = ease(clamp((p - 0.05) / 0.55, 0, 1));
+    ["lineL", "lineR"].forEach(id => { const e = $(id), L = lineLen(e); style(e, {strokeDasharray: L + " " + L, strokeDashoffset: (L * (1 - k)).toFixed(1)}); });
+    for (let s = 0; s < 3; s++) style($("setL" + s), {opacity: p > 0.62 + s * 0.08 ? 1 : 0});
+  },
+  lr(p) {
+    const ph = Math.floor(p * 3);
+    style($("lineL"), {opacity: ph === 1 ? 0.15 : 1}); style($("lineR"), {opacity: ph === 0 ? 0.15 : 1});
+    style($("cc1"), {stroke: "var(--c-tok)"});
+  },
+  zoom(p) {
+    const s = 1 + 0.32 * Math.sin(Math.PI * clamp((p - 0.45) / 0.45, 0, 1));
+    $("traces").setAttribute("transform", `translate(0 600) scale(1 ${s.toFixed(3)}) translate(0 -600)`);
+    style($("cc2"), {stroke: p < 0.45 ? "var(--c-tok)" : ""}); style($("cc3"), {stroke: p >= 0.45 ? "var(--c-tok)" : ""});
+  },
+  sample(p, lt, b) {
+    const k = b.full ? 1 : ease(clamp((p - 0.15) / 0.5, 0, 1));
+    for (let i = 0; i < NDOT; i++) if (i % 2) style($("dt" + i), {opacity: (1 - k).toFixed(2)});
+    $("ptsT").textContent = `points: ~${fmtN(360000 - 180000 * k)}`;
+    style($("cc0"), {stroke: "var(--c-tok)"});
+  },
+  link(p) {
+    const full = "…/strength-log?workout=4812&signals=…&zoom=…", k = clamp((p - 0.1) / 0.4, 0, 1);
+    $("hyLink").textContent = full.slice(0, Math.round(full.length * k)) + (p > 0.62 ? "   ✓ 20 settings" : "");
+    style($("linkR"), {stroke: p > 0.62 ? "var(--c-fix)" : "var(--c-tok)"});
+  },
+  trip(p) {
+    const node = $("tk-trip"); node.classList.add("on");
+    const u = ease(clamp(p / 0.94, 0, 1));
+    const [x, y] = pathPoint(PATHS.trip, u);
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    let lit;
+    if (y > 860 || (x >= 930 && x < 965)) lit = "n-machine";
+    else if (x < 440) lit = y < 470 ? "n-allegrow" : "n-members";
+    else if (x < 930) { { let best = "n-api", d = 40; for (const id in STATIONS) { const dd = Math.abs(STATIONS[id] - y); if (dd < d && x <= RX + 5) { d = dd; best = id; } } lit = best; } }
+    else if (x < 1250 && y < 350) lit = "n-machine";
+    else if (y < 350) lit = "n-s3";
+    else lit = "n-hy";
+    W.querySelectorAll(".node").forEach(n => n.classList.remove("lit"));
+    $(lit).classList.add("lit");
+  }
+};
+
+function speak(text) {
+  try {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { speechDone = true; return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/`/g, "").replace(/[“”]/g, "\"").replace(/’/g, "'").replace(/×/g, " times").replace(/~/g, "about "));
+    u.rate = SPEEDS[speedI];
+    speechDone = false;
+    const fin = () => { speechDone = true; };
+    u.onend = fin; u.onerror = fin;
+    setTimeout(fin, (words(text) / 2 * 1000) / SPEEDS[speedI] + 5000);
+    speechSynthesis.speak(u);
+  } catch (e) { speechDone = true; }
+}
+function stopSpeech() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} speechDone = true; }
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
+  if (playing) {
+    const i = beatAt(t), end = starts[i] + BEATS[i].dur;
+    let nt = t + dt * SPEEDS[speedI];
+    if (voice && !speechDone && nt >= end - 0.04) nt = end - 0.04;
+    t = Math.min(TOTAL, nt);
+    if (t >= TOTAL) { playing = false; setPlayUI(); }
+    frameAt(t, now);
+  } else if (dirty || (BEATS[cur] && BEATS[cur].fx === "handles" && !RM)) { frameAt(t, now); dirty = false; }
+  requestAnimationFrame(loop);
+}
+function setPlayUI() {
+  $("playIco").innerHTML = playing ? '<path d="M6.5 4.5h4v15h-4zm7 0h4v15h-4z"/>' : '<path d="M7 4.5v15l12.5-7.5z"/>';
+  $("playLbl").textContent = playing ? "Pause" : (t >= TOTAL - 0.01 ? "Replay" : "Play");
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("bigPlay").hidden = playing || (started && t < TOTAL - 0.01);
+  $("bigPlayLbl").textContent = t >= TOTAL - 0.01 ? "Watch again" : "Play the walkthrough";
+}
+function play() { if (t >= TOTAL - 0.01) { t = 0; cur = -1; } playing = true; started = true; setPlayUI(); if (voice) { cur = -1; } }
+function pause() { playing = false; stopSpeech(); setPlayUI(); dirty = true; }
+function seek(time) { t = clamp(time, 0, TOTAL - 0.001); cur = -1; stopSpeech(); dirty = true; frameAt(t, performance.now()); setPlayUI(); }
+function step(d) { const i = beatAt(t); const j = clamp(i + d, 0, BEATS.length - 1); started = true; seek(starts[j] + (playing ? 0 : Math.min(BEATS[j].dur * 0.999, BEATS[j].dur))); }
+
+function init() {
+  build(); prep();
+  const nav = $("chapters");
+  CHAPTERS.forEach((c, k) => {
+    const first = BEATS.findIndex(b => b.c === k), last = BEATS.length - 1 - [...BEATS].reverse().findIndex(b => b.c === k);
+    const d = starts[last] + BEATS[last].dur - starts[first];
+    const bt = document.createElement("button");
+    bt.className = "chb"; bt.type = "button";
+    bt.innerHTML = `<span class="n">${String(k + 1).padStart(2, "0")}</span><span>${esc(c.name)}</span><span class="d">${fmt(d)}</span>`;
+    bt.addEventListener("click", () => { started = true; seek(starts[first]); if (!playing) play(); });
+    nav.appendChild(bt);
+    const tick = document.createElement("i"); tick.style.left = (starts[first] / TOTAL * 100) + "%"; $("ticks").appendChild(tick);
+  });
+  $("play").addEventListener("click", () => playing ? pause() : play());
+  $("bigPlay").addEventListener("click", play);
+  $("prev").addEventListener("click", () => step(-1));
+  $("next").addEventListener("click", () => step(1));
+  $("scrub").addEventListener("input", e => { started = true; seek(e.target.value / 1000 * TOTAL); });
+  $("speed").addEventListener("click", () => { speedI = (speedI + 1) % SPEEDS.length; $("speedLbl").textContent = SPEEDS[speedI] + "×"; });
+  $("voice").addEventListener("click", () => { voice = !voice; $("voice").setAttribute("aria-pressed", voice ? "true" : "false"); if (voice && playing) speak(BEATS[beatAt(t)].cap); if (!voice) stopSpeech(); });
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (e.key === " " && tag !== "button" && tag !== "input") { e.preventDefault(); playing ? pause() : play(); }
+    else if (e.key === "ArrowRight" && tag !== "input") { e.preventDefault(); step(1); }
+    else if (e.key === "ArrowLeft" && tag !== "input") { e.preventDefault(); step(-1); }
+    else if (e.key === "v" || e.key === "V") $("voice").click();
+  });
+  window.addEventListener("resize", () => { dirty = true; });
+  t = Math.min(BEATS[0].dur * 0.99, BEATS[0].dur); frameAt(t, performance.now()); t = 0; cur = -1; dirty = false;
+  setPlayUI();
+  requestAnimationFrame(loop);
+}
+init();
+})();
+
+</script>
+</body></html>

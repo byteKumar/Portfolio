@@ -3,6 +3,7 @@ import Link from "next/link";
 import { community, education, publications } from "../../data/profile";
 import { storyHref } from "../../data/stories";
 import { ArrowRight, ArrowUpRight } from "./icons";
+import WatchLink from "./WatchLink";
 
 export default function Education() {
   return (
@@ -72,6 +73,7 @@ export default function Education() {
                       Read on IEEE Xplore
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
+                    <WatchLink slug={p.story} className="text-[14px]" />
                   </span>
                 </li>
               ))}
@@ -88,7 +90,8 @@ export default function Education() {
                       {" "}
                       <Link href={storyHref(c.story)} className="link font-semibold text-accent">
                         Read the PepperUni deep dive
-                      </Link>
+                      </Link>{" "}
+                      <WatchLink slug={c.story} label="Watch the walkthrough" compact className="ml-1" />
                     </>
                   )}
                 </li>

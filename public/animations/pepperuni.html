@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body>
+<title>PepperUni: one request, end to end</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a video player. A dark 16:9 "screen" holds one living map of PepperUni; a camera pans across it while packets travel between parts. Captions and transport sit under the screen; a packet inspector sits beside it on wide screens and below it on phones. */
+:root{
+  --bg:#F2F3F8; --surface:#FFFFFF; --sunk:#E8EAF2; --ink:#141A2B; --muted:#586078; --line:#D7DAE6; --accent:#2F55D4;
+  --f-display:"Space Grotesk","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  /* the screen is always dark, like a video frame */
+  --st-bg:#0D1221; --st-grid:#151C33; --st-panel:#151C31; --st-panel2:#1C2541; --st-line:#2C3760; --st-ink:#E9EDF8; --st-muted:#8F9CC2;
+  --c-client:#5DB8EE; --c-server:#F2A541; --c-ai:#A890FF; --c-db:#5CCB8C; --c-tok:#FFD66B; --c-bad:#F2837A; --c-fix:#6FE0C0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:40px;font:600 14px var(--f-body);color:var(--muted);text-decoration:none;margin-bottom:6px}.back:hover{color:var(--ink)}
+header.top h1{margin:0;font:700 clamp(24px,3.4vw,36px)/1.1 var(--f-display);letter-spacing:-.02em}
+header.top p{margin:4px 0 0;color:var(--muted);font-size:14.5px;max-width:62ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+@media (max-width:1050px){.layout{grid-template-columns:minmax(0,1fr)}}
+.player{display:grid;gap:12px;min-width:0}
+.stage{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--st-bg);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(10,15,40,.55)}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.big-play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(rgba(13,18,33,.15),rgba(13,18,33,.55));border:0;cursor:pointer;color:#fff}
+.big-play span{display:inline-flex;align-items:center;gap:12px;background:rgba(13,18,33,.82);border:1px solid rgba(255,255,255,.18);padding:14px 22px 14px 18px;border-radius:999px;font:600 16px var(--f-body);backdrop-filter:blur(4px)}
+.big-play svg{position:static;width:22px;height:22px;fill:var(--c-tok)}
+.chapter-tag{position:absolute;left:12px;top:12px;background:rgba(13,18,33,.78);color:var(--st-ink);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 11px;font:600 12px var(--f-mono);letter-spacing:.04em;pointer-events:none;max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.caption{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;min-height:7.2em}
+.cap-k{font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+.cap-t{font:500 clamp(16.5px,1.9vw,19.5px)/1.5 var(--f-body);text-wrap:pretty}
+.cap-t code{font:600 .88em var(--f-mono);background:var(--sunk);padding:1px 5px;border-radius:5px}
+.asks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.asks b{font-weight:600;color:var(--muted)}
+.asks span{background:var(--sunk);border-radius:999px;padding:3px 10px;color:var(--ink)}
+
+.transport{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.trow{display:flex;align-items:center;gap:8px}
+.tb{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-width:40px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;font-size:13.5px;white-space:nowrap}
+.tb svg{width:18px;height:18px;fill:currentColor}
+.tb:hover{border-color:var(--accent)}
+.tb.main{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.tb[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.time{font:600 12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp{flex:1}
+.scrub{position:relative;height:26px}
+.scrub input{position:absolute;inset:0;width:100%;margin:0;accent-color:var(--accent);background:transparent;cursor:pointer}
+.ticks{position:absolute;left:0;right:0;top:3px;height:4px;pointer-events:none}
+.ticks i{position:absolute;top:0;width:2px;height:20px;margin-top:-1px;background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:1px}
+@media (max-width:560px){.tb .lbl{display:none}.time{font-size:11px}.trow{gap:5px}.tb{min-width:36px;padding:0 8px}}
+
+.side{display:grid;gap:12px;position:sticky;top:12px;min-width:0}
+@media (max-width:1050px){.side{position:static}}
+.inspector{background:var(--st-bg);color:var(--st-ink);border-radius:14px;overflow:hidden;border:1px solid var(--st-line)}
+.ins-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--st-line);background:var(--st-panel)}
+.ins-h b{font:600 13.5px var(--f-body)}
+.ins-h span{font:600 10.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--st-muted)}
+.ins-b{padding:12px 14px 14px;font:500 12.5px/1.62 var(--f-mono);min-height:240px;max-height:440px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.ln{opacity:0;transform:translateX(-4px);transition:opacity .25s,transform .25s,background .3s,color .3s;border-radius:4px;padding:0 4px;margin:0 -4px}
+.ln.show{opacity:1;transform:none}
+.ln.dim{color:var(--st-muted)}
+.ln.hl{background:rgba(255,214,107,.16);color:#FFE7A3}
+.ln.ok{color:var(--c-db)}
+.ln.bad{color:var(--c-bad)}
+.ln em{font-style:normal;color:var(--c-tok)}
+.chapters{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:2px}
+.chapters h2{margin:4px 6px 6px;font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.chb{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border:0;background:transparent;border-radius:9px;padding:7px 8px;cursor:pointer;font-size:14px}
+.chb:hover{background:var(--sunk)}
+.chb[aria-current="true"]{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.chb .n{font:600 12px var(--f-mono);color:var(--muted)}
+.chb .d{font:500 11.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+
+/* ---------- inside the screen (SVG) ---------- */
+.w-bg{fill:var(--st-bg)}
+.box{fill:var(--st-panel);stroke:var(--st-line);stroke-width:2;transition:stroke .35s,fill .35s}
+.node{--acc:var(--c-server)}
+.node.lit .box{stroke:var(--acc);fill:color-mix(in srgb,var(--acc) 17%,var(--st-panel))}
+.node.lit{filter:drop-shadow(0 0 12px color-mix(in srgb,var(--acc) 55%,transparent))}
+.node.warn .box{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 14%,var(--st-panel))}
+.t1{fill:var(--st-ink);font:600 17px var(--f-body)}
+.t1b{fill:var(--st-ink);font:700 22px var(--f-display)}
+.t2{fill:var(--st-muted);font:500 12.5px var(--f-mono)}
+.t3{fill:var(--st-muted);font:500 14px var(--f-body)}
+.tm{fill:var(--st-ink);font:500 12px var(--f-mono)}
+.tsm{fill:var(--st-ink);font:500 13px var(--f-body)}
+.fill-panel2{fill:var(--st-panel2)}
+.wire{fill:none;stroke:var(--st-line);stroke-width:2.5;stroke-dasharray:2 7;stroke-linecap:round;transition:stroke .35s}
+.wire.hot{stroke:var(--c-tok);stroke-dasharray:none;opacity:.7}
+.opt{opacity:0;transition:opacity .45s}
+.opt.on{opacity:1}
+.scr{opacity:0;transition:opacity .45s}
+.scr.on{opacity:1}
+.tok{opacity:0;transition:opacity .25s}
+.tok.on{opacity:1}
+.tok .tb-r{fill:var(--c-tok)}
+.tok .tb-t{fill:#1A1400;font:700 13px var(--f-mono)}
+.tok.bad .tb-r{fill:var(--c-bad)}
+.tok.fix .tb-r{fill:var(--c-fix)}
+.dashbox{fill:none;stroke:var(--st-muted);stroke-width:2;stroke-dasharray:6 6}
+.doc-card{fill:var(--st-panel2);stroke:var(--st-line);stroke-width:1.5;transition:fill .35s,stroke .35s,opacity .45s}
+.md.new .doc-card{stroke:var(--c-db);fill:color-mix(in srgb,var(--c-db) 22%,var(--st-panel2))}
+.md.old .doc-card{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 22%,var(--st-panel2))}
+.md{transition:opacity .45s,transform .6s}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition-duration:.001s!important}}
+#world text{white-space:pre}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <a class="back" href="/stories/pepperuni">‹ Back to the deep dive</a>
+      <h1>PepperUni: one request, end to end</h1>
+      <p>PepperUni tailors a resume to a job description with GPT-4 Turbo. It started as a team project at Northeastern’s Aspiring Product Managers Club, where I led technical development. Follow one resume from the upload button to the score on screen. Every step follows PepperUni’s code; code lines are simplified.</p>
+    </div>
+    <div class="legend" aria-label="Color key">
+      <span><i style="background:var(--c-client)"></i>Browser</span>
+      <span><i style="background:var(--c-server)"></i>Express server</span>
+      <span><i style="background:var(--c-ai)"></i>OpenAI</span>
+      <span><i style="background:var(--c-db)"></i>MongoDB</span>
+      <span><i style="background:var(--c-tok)"></i>Data moving</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="player">
+      <div class="stage" id="stage">
+        <svg id="world" viewBox="0 0 1600 900" role="img" aria-label="Animated map of PepperUni: browser, Express server, OpenAI and MongoDB"></svg>
+        <div class="chapter-tag" id="chTag"></div>
+        <button class="big-play" id="bigPlay" type="button" aria-label="Play the walkthrough"><span><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg><span id="bigPlayLbl">Play the walkthrough</span></span></button>
+      </div>
+      <div class="caption" aria-live="polite">
+        <div class="cap-k" id="capK"></div>
+        <div class="cap-t" id="capT"></div>
+        <div class="asks" id="asks"></div>
+      </div>
+      <div class="transport">
+        <div class="scrub">
+          <div class="ticks" id="ticks"></div>
+          <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Position in the walkthrough">
+        </div>
+        <div class="trow">
+          <button class="tb" id="prev" type="button" aria-label="Previous step" title="Previous step (←)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L18 5.5v13z"/></svg></button>
+          <button class="tb main" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4.5v15l12.5-7.5z"/></svg><span class="lbl" id="playLbl">Play</span></button>
+          <button class="tb" id="next" type="button" aria-label="Next step" title="Next step (→)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5.5 14.5 12 6 18.5z"/></svg></button>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button class="tb" id="voice" type="button" aria-pressed="false" title="Read the captions aloud (V)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span class="lbl">Voice</span></button>
+          <button class="tb" id="speed" type="button" title="Playback speed"><span id="speedLbl">1×</span></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="inspector" aria-label="What is in the packet">
+        <div class="ins-h"><b id="insT">Inspector</b><span>inside the packet</span></div>
+        <div class="ins-b" id="insB"></div>
+      </section>
+      <nav class="chapters" id="chapters" aria-label="Chapters"><h2>Chapters</h2></nav>
+      <p class="note">Keys: Space play/pause · ← → step · V voice. Maya (the student) and Acme (the company) are examples, as are the email address, ids, file names, timestamps and sample scores.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+const CHAPTERS = [
+  {name: "What PepperUni does", asks: []},
+  {name: "Signing in", asks: []},
+  {name: "Sending the request", asks: []},
+  {name: "Inside Express", asks: []},
+  {name: "The AI call", asks: []},
+  {name: "Reading the score", asks: []},
+  {name: "Saving to MongoDB", asks: []},
+  {name: "Why MongoDB", asks: []},
+  {name: "Back to the browser", asks: []},
+  {name: "What I’d change next", asks: []},
+  {name: "The whole trip", asks: []}
+];
+
+const BEATS = [
+/* 1 · What PepperUni does */
+{c: 0, shot: "wide", set: {scr: "form", auth: "orig", ls: "empty", score: "orig", file: false, docs: "before", db: "up"}, lit: ["n-browser", "n-openai"],
+ cap: "This is PepperUni. It started as a team project at Northeastern’s Aspiring Product Managers Club, where I led technical development. A student uploads a resume and pastes a job description. GPT-4 Turbo rewrites the resume for that job, suggests missing keywords, and scores the match out of 100.",
+ ins: {t: "PepperUni in one line", l: ["in:   resume.pdf + job description", "", "out:  tailored resume", "      suggestions", "      match score out of 100", "", "stack: MongoDB · Express · React · Node", "AI:    OpenAI gpt-4-turbo"]}},
+{c: 0, fx: "cycle4",
+ cap: "Four parts do the work: a React app in the browser, an Express API on Render, OpenAI’s API, and a MongoDB database on Atlas. Yellow packets are data moving between them.",
+ ins: {t: "The four parts", l: ["Browser   React app       Render static site", "Server    Node + Express  Render web service", "AI        OpenAI API      chat/completions", "Database  MongoDB Atlas   through Mongoose"]}},
+{c: 0, shot: "intro", lit: ["n-user"],
+ cap: "Let’s follow one request. Maya, an example student, is applying for a Software Engineer role at Acme. She opens PepperUni in her browser.",
+ ins: {t: "The example", l: ["user:     Maya (example)", "job:      Software Engineer", "company:  Acme (example)", "file:     resume.pdf"]}},
+
+/* 2 · Signing in */
+{c: 1, shot: "browser", set: {scr: "login"}, lit: ["n-browser"], tok: [{k: "tk-login", p: "login1", w: [0.45, 0.95]}],
+ cap: "First she signs in. React sends her email and password as JSON to `POST /api/auth/signin`.",
+ ins: {t: "The request", l: ["POST /api/auth/signin", "Content-Type: application/json", "", "{", '  "email": "maya@example.edu",', '  "password": "••••••••"', "}"]}},
+{c: 1, shot: "wide", lit: ["s-route", "n-mongo"], tok: [{k: "tk-users", p: "r2u", w: [0.05, 0.4]}, {k: "tk-users", p: "u2r", w: [0.55, 0.9]}],
+ cap: "The server looks her up with `User.findOne({ email })` in MongoDB, then checks the password with bcrypt. Only a bcrypt hash is stored, never the password itself.",
+ ins: {t: "authController.signin", l: ["const user = await User.findOne({ email });", "if (!user || !(await user.comparePassword(password)))", "  return res.status(401)", '    .json({ error: "Invalid email or password" });', "", "// at signup: bcrypt.hash(password, 10)", "// only the hash is saved"], hl: [[0.2, 0], [0.55, 1]]}},
+{c: 1, shot: "pipeTop", lit: ["s-route", "n-env"], tok: [{k: "tk-jwt", at: [505, 245]}],
+ cap: "If the password matches, the server signs a JSON Web Token that holds her user id, using a secret from the environment. It expires in one day.",
+ ins: {t: "Signing the token", l: ["const token = jwt.sign(", "  { id: user._id },", "  process.env.JWT_SECRET,", '  { expiresIn: "1d" }', ");", "", "res.json({ token, user: { id, email, studentName } })"], hl: [[0.4, 2]]}},
+{c: 1, shot: "browser", set: {ls: "full"}, lit: ["n-ls"], tok: [{k: "tk-jwt", p: "r2bl", w: [0.02, 0.45]}, {k: "tk-jwt", p: "jwt2ls", w: [0.5, 0.8]}],
+ cap: "The token comes back, and React saves it in localStorage with her user info. Later requests can send it as a Bearer token.",
+ ins: {t: "Login.js", l: ['localStorage.setItem("token", response.data.token);', "// her user info is stored too;", "// the upload form later reads user.id from it"]}},
+
+/* 3 · Sending the request */
+{c: 2, shot: "browser", set: {scr: "form"}, lit: ["n-browser"], fx: "typeForm",
+ cap: "Now Maya picks resume.pdf, types the job title and company, and pastes the job description.",
+ ins: {t: "The form", l: ["file:             resume.pdf", "job_title:        Software Engineer", "company:          Acme", "job_description:  We’re hiring a Software", "                  Engineer to build APIs…"]}},
+{c: 2, lit: ["n-browser", "n-ls"],
+ cap: "When she submits, React packs everything into multipart FormData: the file, the three text fields, and her user_id, which it reads from localStorage.",
+ ins: {t: "ResumeUpload.js", l: ['const user = JSON.parse(localStorage.getItem("user"));', "const formData = new FormData();", 'formData.append("file", file);', 'formData.append("job_title", jobTitle);', 'formData.append("company", company);', 'formData.append("job_description", jobDescription);', 'formData.append("user_id", user.id);'], hl: [[0.6, 6]]}},
+{c: 2, shot: "wide", set: {scr: "loading"}, lit: ["n-browser"], tok: [{k: "tk-req", p: "b2s", w: [0.1, 0.75]}],
+ cap: "Axios posts it to `/api/main_job` with the token in the Authorization header, and the screen switches to a loading state.",
+ ins: {t: "The HTTP request", l: ["POST /api/main_job", "Origin: https://pepperuni.onrender.com", "Authorization: Bearer eyJhbGciOi…", "Content-Type: multipart/form-data", "", "  file             resume.pdf", "  job_title        Software Engineer", "  company          Acme", "  job_description  We’re hiring…", "  user_id          65f1c…"]}},
+
+/* 4 · Inside Express */
+{c: 3, shot: "pipeTop", lit: ["s-cors"], tok: [{k: "tk-req", at: [505, 183]}],
+ cap: "First stop is CORS, which checks which websites may call the API. The browser sent an Origin header, and the server compares it with the list in `CORS_ORIGIN`.",
+ ins: {t: "server.js · CORS", l: ["request header:", "  Origin: https://pepperuni.onrender.com", "", "cors():", "  compares the origin with", "  the list in CORS_ORIGIN"], hl: [[0.55, 4]]}},
+{c: 3, lit: ["s-route", "s-auth"], tok: [{k: "tk-req", p: "rail", y: [183, 245]}],
+ cap: "The router matches `POST /api/main_job` and hands it to multer, then to the mainJob controller.",
+ ins: {t: "resumeRoutes.js", l: ['router.post("/main_job",', '  upload.single("file"),   // multer', "  mainJob);                // controller"]}},
+{c: 3, lit: ["s-multer", "n-disk"], fx: "fileArrive", tok: [{k: "tk-req", p: "rail", y: [245, 369], w: [0, 0.3]}, {k: "tk-file", p: "m2d", w: [0.35, 0.72], show: [0.33, 1]}],
+ cap: "Multer reads the upload and writes the file to the server’s `uploads/` folder with a unique name. It allows up to 50 MB, and only .pdf, .doc or .docx, judged by the file extension.",
+ ins: {t: "multer setup", l: ["storage:    diskStorage → uploads/", "filename:   resume-${Date.now()}-${random}${ext}", "limits:     { fileSize: 50 * 1024 * 1024 }  // 50 MB", 'fileFilter: [".pdf", ".doc", ".docx"]   // by extension', "", "→ req.file.path = uploads/resume-17…-4821.pdf"]}},
+{c: 3, shot: "pipeMid", set: {file: true}, lit: ["s-checks"], tok: [{k: "tk-req", p: "rail", y: [369, 431]}],
+ cap: "mainJob checks the basics. No file means a 400. No job description means it deletes the file and returns a 400.",
+ ins: {t: "mainJob · first checks", l: ["if (!req.file)", '  return 400 "No file uploaded"', "", "const { job_title, company, job_description, user_id } = req.body;", "if (!job_description) {", "  fs.unlinkSync(filePath);", '  return 400 "Job description is required"', "}"]}},
+{c: 3, lit: ["s-pdf", "n-disk"], tok: [{k: "tk-req", p: "rail", y: [431, 493], w: [0, 0.25], show: [0, 0.3]}, {k: "tk-text", p: "d2p", w: [0.3, 0.75], show: [0.3, 1]}],
+ cap: "pdf-parse reads the file from disk and pulls out the plain text. If there’s no text, like a scanned image, the file is deleted and the user gets a 400.",
+ ins: {t: "pdfService + mainJob", l: ["const buffer = fs.readFileSync(filePath);", "const pdfData = await pdfParse(buffer);", "const resumeText = pdfData.text;", "", "if (!resumeText.trim()) {", "  fs.unlinkSync(filePath);", '  return 400 "Could not extract text from PDF…"', "}"]}},
+{c: 3, warn: ["s-pdf"], tok: [{k: "tk-text", at: [505, 493]}],
+ cap: "One gap: multer accepts .doc and .docx, but pdf-parse only reads PDFs. A Word file passes the filter, then fails here with a generic 500 error.",
+ ins: {t: "A known gap", l: ["fileFilter allows:   .pdf  .doc  .docx", "pdf-parse reads:     .pdf only", "", ".docx → pdfParse throws → catch → 500", '  "An error occurred"', "", "to fix: accept PDF only, or add a DOCX parser"], hl: [[0.3, 3, "bad"]]}},
+
+/* 5 · The AI call */
+{c: 4, lit: ["s-edit"], tok: [{k: "tk-text", p: "rail", y: [493, 555], w: [0, 0.3], show: [0, 0.4]}, {k: "tk-prompt", at: [505, 555], show: [0.4, 1]}],
+ cap: "Now editResume builds the prompt: a system message that sets the role, and one long user message with the resume text, the job description and the instructions.",
+ ins: {t: "editResume · messages", l: ["messages = [", '  { role: "system",', '    content: "…a specialized resume editor…" },', '  { role: "user", content: `', "    Resume: ${resumeText}", "    Job description: ${jobDescription}", "    1. Rewrite bullets to fit the job", "    2. Add missing keywords naturally", "    …", "    7. Scoring criteria, total out of 100:", "       Relevance 30% · Keywords 25%", "       Formatting 20% · Quantified 15%", "       Language & tone 10%", '    The final score should be referred to as "Total Score".', "  ` }", "]"], hl: [[0.6, 9], [0.65, 13]]}},
+{c: 4, lit: ["s-edit"], tok: [{k: "tk-prompt", at: [505, 555]}],
+ cap: "The scoring rubric came from the team version of PepperUni, written by a teammate. I added the “Total Score” instruction and the regex that reads it. The prompt also tells the model to estimate missing metrics, which can invent numbers. I’d remove that line.",
+ ins: {t: "Who wrote what", l: ["rubric 30/25/20/15/10    a teammate (Dec 2024)", '"Total Score" + regex     me (Dec 17, 2024)', "", "weak line in the prompt:", "\"If quantifiable results aren't provided,", ' estimate logically…"   → can invent numbers'], hl: [[0.3, 1, "ok"], [0.6, 4, "bad"], [0.6, 5, "bad"]]}},
+{c: 4, shot: "openai", lit: ["s-edit", "n-env", "n-openai"], tok: [{k: "tk-key", p: "env2e", w: [0.04, 0.28], show: [0, 0.34]}, {k: "tk-prompt", p: "e2o", w: [0.36, 0.85]}],
+ cap: "Axios posts the messages to OpenAI’s chat completions API: model gpt-4-turbo, temperature 0.7, up to 1,500 output tokens. The API key comes from the server’s environment, so it never reaches the browser.",
+ ins: {t: "The OpenAI request", l: ["POST https://api.openai.com/v1/chat/completions", "Authorization: Bearer ${process.env.OPENAI_API_KEY}", "", "{", '  "model": "gpt-4-turbo",', '  "temperature": 0.7,', '  "max_tokens": 1500,', '  "messages": [ system, user ]', "}"], hl: [[0.35, 1]]}},
+{c: 4, lit: ["n-openai"], on: ["o-thinking"], tok: [{k: "tk-prompt", at: [1250, 205], show: [0, 0.25]}],
+ cap: "The server waits for the whole answer. There’s no streaming, so Maya sees the loading screen until the full reply arrives. Temperature 0.7 was set in the team version. It varies the wording, but scores can drift between runs.",
+ ins: {t: "Why temperature 0.7?", l: ["0.7  → varied, natural rewrites", "        but the score can change run to run", "", "a better setup:", "  rewrite at 0.7", "  score at 0, in a separate call", "  pin a dated model version"]}},
+{c: 4, lit: ["n-openai", "s-edit"], tok: [{k: "tk-reply", p: "o2e", w: [0.1, 0.65]}],
+ cap: "The reply comes back as one block of free text: the tailored resume, the suggestions, and somewhere inside, a line like “Total Score: 82/100”.",
+ ins: {t: "The reply (example)", l: ["choices[0].message.content =", "", "**Tailored Resume**", "• Built REST APIs in Node.js and Express…", "• …", "**Suggestions**", "1. Add CI/CD and testing keywords", "2. …", "**Total Score: 82/100**"], hl: [[0.7, 8]]}},
+{c: 4, shot: "pipeMid", lit: ["n-disk", "s-edit"], fx: "deleteFile", tok: [{k: "tk-reply", at: [505, 555]}],
+ cap: "Right after the reply returns, the uploaded file is deleted from disk. If anything throws along the way, the error handler deletes it too.",
+ ins: {t: "Cleanup", l: ["const editResult = await editResume(resumeText, job_description);", "fs.unlinkSync(filePath);           // deleted here", "", "} catch (err) {", "  if (fs.existsSync(req.file.path))", "    fs.unlinkSync(req.file.path);   // and on errors", "}"], hl: [[0.3, 1, "ok"], [0.6, 5, "ok"]]}},
+
+/* 6 · Reading the score */
+{c: 5, shot: "parser", set: {file: false}, lit: ["s-score"], tok: [{k: "tk-reply", p: "rail", y: [555, 617], w: [0, 0.3]}],
+ cap: "Why pull the score out at all? The reply is just text. The app needs the score as a value it can save, color and show on a card. And it shouldn’t trust that value blindly.",
+ ins: {t: "Why extract the score", l: ["reply = one long string", "", "the app needs a value to:", "  • save it with the result", "  • color the history badge", "  • show or hide the score card", "", "and it must check it: 0 ≤ score ≤ 100"]}},
+{c: 5, lit: ["s-score"], tok: [{k: "tk-reply", at: [505, 617]}],
+ cap: "So the server tries six regex patterns in order, starting with “Total Score: number”. The first match between 0 and 100 wins.",
+ ins: {t: "6 patterns, in order", l: ["1  /Total Score[:\\s]*(\\d+)/i", "2  /Score[:\\s]*(\\d+)\\s*\\/\\s*100/i", "3  /Score[:\\s]*(\\d+)/i", "4  /(\\d+)\\s*\\/\\s*100/i", "5  /Score:\\s*(\\d+)/i", "6  /Total Score:\\s*(\\d+)/i", "", 'pattern 1 → "Total Score: 82"   ✓'], hl: [[0.55, 0, "ok"], [0.65, 7, "ok"]]}},
+{c: 5, lit: ["s-score"], tok: [{k: "tk-reply", at: [505, 617], show: [0, 0.3]}, {k: "tk-num", at: [505, 617], show: [0.3, 1]}],
+ cap: "Here it finds 82. That’s in range, so the score becomes the string “82”.",
+ ins: {t: "The result", l: ['match[1] = "82"', "parseInt → 82", "0 ≤ 82 ≤ 100   ✓", 'score = "82"    // stored as a string'], hl: [[0.6, 3, "ok"]]}},
+{c: 5, lit: ["s-score"], tok: [{k: "tk-num", at: [505, 617]}],
+ cap: "If nothing matches, or the number is out of range, the score is “N/A” and the score card is hidden. That happened because the model didn’t always label the score the same way.",
+ ins: {t: "When it fails", l: ['reply: "…Overall, a strong match for this role."', "", "no pattern matches", 'score = "N/A"', "→ score card hidden, grey badge in history"], hl: [[0.5, 3, "bad"]]}},
+{c: 5, lit: ["s-score"],
+ cap: "And when “Total Score” is missing, the looser patterns can grab the wrong number, like one criterion’s score. That’s the main weakness of reading a score out of free text.",
+ ins: {t: "The risk", l: ['reply: "Keyword Score: 20 …"  (no total)', "", "pattern 1  Total Score     ✗", "pattern 2  … / 100         ✗", "pattern 3  Score: n        ✓ → 20", "", 'score = "20"   ← one criterion, not the total'], hl: [[0.6, 4, "bad"], [0.7, 6, "bad"]]}},
+
+/* 7 · Saving to MongoDB */
+{c: 6, shot: "mongo", lit: ["s-save", "n-mongo"], tok: [{k: "tk-num", p: "rail", y: [617, 679], w: [0, 0.25], show: [0, 0.3]}, {k: "tk-doc", p: "s2m", w: [0.3, 0.8], show: [0.3, 1]}],
+ cap: "If the request included a user_id, the server saves one document to the resumes collection: who, which job, the original text, the tailored text, the score and a timestamp.",
+ ins: {t: "The document (example)", l: ["{", '  user_id: "65f1c…",', '  filename: "resume.pdf",', '  job_title: "Software Engineer",', '  company: "Acme",', "  job_description: \"We're hiring…\",", '  original_resume: "<extracted text>",', '  resume: "<tailored text>",', '  score: "82",', '  created_date: "2026-11-29 14:05:12"', "}"]}},
+{c: 6, lit: ["n-mongo"], fx: "keep5",
+ cap: "Then it keeps only her five newest: it finds her documents sorted by created_date, takes everything after the fifth, and removes them with one deleteMany.",
+ ins: {t: "Keep the last 5", l: ["const all = await Resume.find({ user_id })", "  .sort({ created_date: -1 });", "if (all.length > 5) {", "  const ids = all.slice(5).map(r => r._id);", "  await Resume.deleteMany({ _id: { $in: ids } });", "}"], hl: [[0.5, 3], [0.7, 4, "bad"]]}},
+{c: 6, set: {docs: "after"}, lit: ["n-mongo"],
+ cap: "If saving fails, the request still succeeds: Maya gets her result, it just won’t show in history. And if no user_id was sent, nothing is saved at all.",
+ ins: {t: "Saving is best-effort", l: ["if (user_id) {", "  try {", "    await resume.save();", "    // …keep the last 5", "  } catch (dbError) {", "    // continue even if the save fails", "  }", "}"]}},
+
+/* 8 · Why MongoDB */
+{c: 7, lit: ["n-mongo"],
+ cap: "Why MongoDB? Each result is one self-contained record: a few short fields and two long blocks of text. A document holds that in one piece, with no joins.",
+ ins: {t: "One result = one document", l: ["resumes collection", "  { user_id, job_title, company,", "    original_resume: <long text>,", "    resume:          <long text>,", "    score, created_date }", "", "read it back in one query, no joins"]}},
+{c: 7, shot: "wide", lit: ["n-browser", "n-server", "n-mongo"],
+ cap: "The whole stack speaks JSON. The form fields, the Mongoose model and the stored document have the same shape, which keeps a MERN app simple.",
+ ins: {t: "Same shape end to end", l: ["React      { job_title, company, … }", "Express    req.body", "Mongoose   new Resume({ … })", "MongoDB    a BSON document", "", "no table mapping, no SQL migrations"]}},
+{c: 7, shot: "mongo", lit: ["n-mongo"],
+ cap: "The queries are simple: find by user_id, sort by date, limit five. The team version already used MongoDB, and the rebuild kept it. As the prompt’s output changed, a flexible schema absorbed it.",
+ ins: {t: "Every query the app makes", l: ["Resume.find({ user_id })", "  .sort({ created_date: -1 }).limit(5)", "Resume.deleteMany({ _id: { $in: ids } })", "User.findOne({ email })", "", "an index on user_id keeps these fast"]}},
+{c: 7, lit: ["n-mongo"],
+ cap: "When would Postgres be better? If the app needed reports across users, or strict relations between tables.",
+ ins: {t: "The trade-off", l: ["MongoDB fits: each result is one", "document, read by one user.", "", "Postgres fits better for:", "  reports across users", "  strict relations between tables"]}},
+
+/* 9 · Back to the browser */
+{c: 8, shot: "back", lit: ["s-res", "n-browser"], tok: [{k: "tk-res", p: "rail", y: [679, 741], w: [0, 0.2]}, {k: "tk-res", p: "r2b", w: [0.25, 0.75]}],
+ cap: "The server answers with JSON: success, the extracted text, the tailored resume and the score.",
+ ins: {t: "The response", l: ["200 OK", "{", '  "status": "success",', '  "message": "Resume processed successfully",', '  "data": {', '    "extractedText": "…",', '    "editedResume": "…",', '    "score": "82"', "  }", "}"]}},
+{c: 8, shot: "browser", set: {scr: "result"}, lit: ["n-browser"],
+ cap: "React navigates to the result page and passes the data in router state. It shows the tailored resume beside the original, and the score card unless the score is N/A.",
+ ins: {t: "ResumeUpload.js", l: ['navigate("/response", {', "  state: {", "    originalResume: data.extractedText,", "    editedResume:   data.editedResume,", "    score:          data.score,", "    jobTitle, company, jobDescription", "  }", "});"]}},
+{c: 8, set: {scr: "history"}, lit: ["n-browser"],
+ cap: "The history page loads her last five results and colors each score: green from 80, orange from 60, red below that, grey for N/A.",
+ ins: {t: "ResumeList.js", l: ["loads her last five results", "", "getScoreColor(score):", '  "N/A"  → grey    #666', "  ≥ 80   → green   #4caf50", "  ≥ 60   → orange  #ff9800", "  else   → red     #f44336"]}},
+
+/* 10 · What I'd change next */
+{c: 9, shot: "wide", lit: ["s-route", "s-score", "n-mongo"],
+ cap: "What I’d change next: ask the model for structured JSON output that the server validates and adds up itself. Add authentication on every route. And fail fast with a clear error when the database is unreachable.",
+ ins: {t: "What I’d change next", l: ["• structured JSON output from the model,", "  validated and added up by the server", "• authentication on every route", "• fail fast when the database", "  is unreachable"]}},
+
+/* 11 · The whole trip */
+{c: 10, shot: "wide", set: {db: "up", scr: "form", auth: "orig", score: "orig", docs: "after"}, fx: "trip", dur: 17,
+ cap: "The whole trip: browser, CORS, router, multer, pdf-parse, the prompt, OpenAI, score extraction, MongoDB, and JSON back to the result page.",
+ ins: {t: "End to end", all: true, l: ["1  React posts FormData + token", "2  CORS checks the origin", "3  multer saves the file", "4  pdf-parse extracts the text", "5  editResume calls gpt-4-turbo", "6  file deleted, score extracted", "7  result saved, last 5 kept", "8  JSON back, result page shows it"], hl: [[0.05, 0], [0.12, 1], [0.2, 2], [0.32, 3], [0.42, 4], [0.62, 5], [0.72, 6], [0.88, 7]]}},
+{c: 10, set: {scr: "result"}, lit: ["n-browser", "n-server", "n-openai", "n-mongo"],
+ cap: "In short: I led technical development on PepperUni for a team at Northeastern’s Aspiring Product Managers Club. React posts the resume and job description. Express saves the file, pulls out the text, asks GPT-4 Turbo to rewrite and score it, reads the score, saves the result and sends it back.",
+ ins: {t: "In short", all: true, l: ["React posts the resume and job description", " to an Express API. Multer saves the file,", " pdf-parse pulls out the text, and the server", " asks GPT-4 Turbo to tailor and score it. It", " reads the score from the reply, saves the", " result in MongoDB, keeps the last five, and", " sends it back to the result page."]}}
+];
+
+(() => {
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+const W = document.getElementById("world");
+const $ = id => document.getElementById(id);
+function el(tag, a, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  if (a) for (const k in a) e.setAttribute(k, a[k]);
+  if (text != null) e.textContent = text;
+  (parent || W).appendChild(e);
+  return e;
+}
+const g = (id, cls, parent, style) => el("g", Object.assign(id ? {id} : {}, cls ? {class: cls} : {}, style ? {style} : {}), parent);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+
+/* ================= the world ================= */
+const PATHS = {
+  b2s: [[390, 410], [440, 410], [440, 183], [505, 183]],
+  m2d: [[505, 369], [838, 369], [938, 369]],
+  d2p: [[938, 376], [938, 493], [505, 493]],
+  e2o: [[505, 555], [1090, 555], [1090, 205], [1250, 205]],
+  env2e: [[938, 575], [830, 555], [505, 555]],
+  s2m: [[505, 679], [1120, 679], [1120, 655], [1250, 655]],
+  r2b: [[505, 741], [440, 741], [440, 540], [390, 540]],
+  login1: [[390, 400], [440, 400], [440, 245], [505, 245]],
+  r2u: [[505, 245], [1110, 245], [1110, 585], [1250, 585]],
+  r2bl: [[505, 245], [440, 245], [440, 450], [390, 450]],
+  jwt2ls: [[330, 450], [230, 643]]
+};
+PATHS.o2e = PATHS.e2o.slice().reverse();
+PATHS.u2r = PATHS.r2u.slice().reverse();
+PATHS.trip = [].concat(PATHS.b2s, [[505, 555]], PATHS.e2o.slice(1), PATHS.o2e.slice(1), [[505, 741]], PATHS.r2b.slice(1));
+const STATIONS = {"s-cors": 183, "s-route": 245, "s-auth": 307, "s-multer": 369, "s-checks": 431, "s-pdf": 493, "s-edit": 555, "s-score": 617, "s-save": 679, "s-res": 741};
+
+function build() {
+  const defs = el("defs");
+  const pat = el("pattern", {id: "grid", width: 40, height: 40, patternUnits: "userSpaceOnUse"}, defs);
+  el("path", {d: "M40 0H0V40", fill: "none", stroke: "var(--st-grid)", "stroke-width": 1}, pat);
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, class: "w-bg"});
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, fill: "url(#grid)"});
+
+  const wires = g("wires");
+  ["b2s", "login1", "m2d", "d2p", "e2o", "s2m", "r2b", "r2u", "r2bl"].forEach(k => el("polyline", {id: "w-" + k, class: "wire", points: PATHS[k].map(p => p.join(",")).join(" ")}, wires));
+
+  /* persona */
+  const u = g("n-user", "node", null, "--acc:var(--c-client)");
+  el("circle", {cx: 130, cy: 122, r: 36, class: "box"}, u);
+  el("circle", {cx: 130, cy: 112, r: 11, fill: "var(--st-muted)"}, u);
+  el("path", {d: "M110 144q20-24 40 0", fill: "none", stroke: "var(--st-muted)", "stroke-width": 5, "stroke-linecap": "round"}, u);
+  el("text", {x: 182, y: 116, class: "t1b"}, u, "Maya");
+  el("text", {x: 182, y: 140, class: "t3"}, u, "example student, applying to Acme");
+
+  /* browser */
+  const b = g("n-browser", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 50, y: 200, width: 340, height: 480, rx: 16, class: "box"}, b);
+  el("rect", {x: 51, y: 201, width: 338, height: 34, rx: 15, class: "fill-panel2"}, b);
+  el("rect", {x: 51, y: 220, width: 338, height: 15, class: "fill-panel2"}, b);
+  [72, 88, 104].forEach(x => el("circle", {cx: x, cy: 218, r: 5, fill: "var(--st-line)"}, b));
+  el("text", {x: 124, y: 223, class: "t2"}, b, "pepperuni.onrender.com");
+  el("text", {x: 220, y: 708, class: "t3", "text-anchor": "middle"}, null, "React app · Render static site");
+
+  const field = (p, x, y, w, h, txt, id) => { el("rect", {x, y, width: w, height: h, rx: 8, class: "fill-panel2", stroke: "var(--st-line)"}, p); return el("text", Object.assign({x: x + 10, y: y + h / 2 + 5, class: "tm"}, id ? {id} : {}), p, txt); };
+  const btn = (p, y, txt) => { el("rect", {x: 82, y, width: 276, height: 40, rx: 9, fill: "var(--c-client)"}, p); el("text", {x: 220, y: y + 26, "text-anchor": "middle", fill: "#07131F", style: "font:700 15px var(--f-body)"}, p, txt); };
+
+  const sLogin = g("scr-login", "scr", b);
+  el("text", {x: 82, y: 278, class: "t1b"}, sLogin, "Sign in");
+  field(sLogin, 82, 296, 276, 40, "maya@example.edu");
+  field(sLogin, 82, 346, 276, 40, "••••••••••");
+  btn(sLogin, 398, "Sign in");
+  const oldErr = g("o-err-old", "opt", sLogin);
+  el("text", {x: 82, y: 470, fill: "var(--c-bad)", style: "font:600 14px var(--f-body)"}, oldErr, "Invalid email or password.");
+  const newErr = g("o-err-new", "opt", sLogin);
+  const wake = g("o-wake", "opt", sLogin);
+  const clock = g("o-clock", "opt", sLogin);
+  el("text", {x: 82, y: 572, id: "clockT", fill: "var(--c-bad)", style: "font:700 34px var(--f-display)"}, clock, "0:00");
+
+  const sForm = g("scr-form", "scr", b);
+  el("text", {x: 82, y: 278, class: "t1b"}, sForm, "Tailor your resume");
+  field(sForm, 82, 292, 276, 32, "resume.pdf", "f-file");
+  el("text", {x: 82, y: 346, class: "t2"}, sForm, "Job title");
+  field(sForm, 82, 352, 276, 30, "Software Engineer", "f-title");
+  el("text", {x: 82, y: 402, class: "t2"}, sForm, "Company");
+  field(sForm, 82, 408, 276, 30, "Acme", "f-co");
+  el("text", {x: 82, y: 458, class: "t2"}, sForm, "Job description");
+  el("rect", {x: 82, y: 464, width: 276, height: 74, rx: 8, class: "fill-panel2", stroke: "var(--st-line)"}, sForm);
+  el("text", {x: 92, y: 486, class: "tm", id: "f-jd1"}, sForm, "We’re hiring a Software Engineer");
+  el("text", {x: 92, y: 504, class: "tm", id: "f-jd2"}, sForm, "to build APIs in Node.js and React,");
+  el("text", {x: 92, y: 522, class: "tm", id: "f-jd3"}, sForm, "with CI/CD and testing…");
+  btn(sForm, 550, "Tailor resume");
+
+  const sLoad = g("scr-loading", "scr", b);
+  el("circle", {cx: 220, cy: 400, r: 34, fill: "none", stroke: "var(--st-line)", "stroke-width": 7}, sLoad);
+  el("circle", {id: "spinner", cx: 220, cy: 400, r: 34, fill: "none", stroke: "var(--c-client)", "stroke-width": 7, "stroke-dasharray": "60 160", "stroke-linecap": "round"}, sLoad);
+  el("text", {x: 220, y: 474, "text-anchor": "middle", class: "t1"}, sLoad, "Tailoring your resume…");
+  el("text", {x: 220, y: 498, "text-anchor": "middle", class: "t2"}, sLoad, "waiting for the server");
+
+  const sRes = g("scr-result", "scr", b);
+  el("rect", {x: 82, y: 256, width: 276, height: 66, rx: 10, fill: "color-mix(in srgb, var(--c-db) 18%, var(--st-panel2))", stroke: "var(--c-db)"}, sRes);
+  el("text", {x: 98, y: 282, class: "t2"}, sRes, "Match score");
+  el("text", {x: 98, y: 310, fill: "var(--c-db)", style: "font:700 24px var(--f-display)"}, sRes, "82/100");
+  el("text", {x: 82, y: 352, class: "t2"}, sRes, "Original");
+  el("text", {x: 226, y: 352, class: "t2"}, sRes, "Tailored");
+  for (let i = 0; i < 7; i++) {
+    el("rect", {x: 82, y: 364 + i * 20, width: 118 - (i % 3) * 18, height: 8, rx: 4, fill: "var(--st-line)"}, sRes);
+    el("rect", {x: 226, y: 364 + i * 20, width: 128 - (i % 2) * 26, height: 8, rx: 4, fill: i % 3 === 0 ? "var(--st-ink)" : "var(--st-muted)"}, sRes);
+  }
+
+  const sHist = g("scr-history", "scr", b);
+  el("text", {x: 82, y: 278, class: "t1b"}, sHist, "History");
+  [["Software Engineer · Acme", "82", "#4caf50"], ["Backend Engineer", "74", "#ff9800"], ["Full-stack Developer", "91", "#4caf50"], ["Data Engineer", "55", "#f44336"], ["SDE I", "N/A", "#666666"]].forEach(([t, s, c], i) => {
+    const y = 296 + i * 58;
+    el("rect", {x: 82, y, width: 276, height: 48, rx: 9, class: "fill-panel2", stroke: "var(--st-line)"}, sHist);
+    el("text", {x: 96, y: y + 29, class: "tsm"}, sHist, t);
+    el("circle", {cx: 330, cy: y + 24, r: 17, fill: c}, sHist);
+    el("text", {x: 330, y: y + 29, "text-anchor": "middle", fill: "#fff", style: "font:700 " + (s.length > 2 ? 10 : 13) + "px var(--f-mono)"}, sHist, s);
+  });
+
+  const ls = g("n-ls", "node", b, "--acc:var(--c-client)");
+  el("rect", {x: 64, y: 616, width: 312, height: 52, rx: 10, class: "box"}, ls);
+  el("text", {x: 78, y: 637, class: "t2"}, ls, "localStorage");
+  el("text", {x: 78, y: 658, class: "tm", id: "o-ls-empty"}, ls, "(empty)").setAttribute("class", "tm opt");
+  el("text", {x: 78, y: 658, class: "tm opt", id: "o-ls-full"}, ls, "token: eyJhbGciOi…   user: { id }");
+
+  /* server */
+  const srv = g("n-server", "node", null, "--acc:var(--c-server)");
+  el("rect", {x: 470, y: 86, width: 580, height: 736, rx: 18, class: "box"}, srv);
+  el("text", {x: 494, y: 122, class: "t1b"}, srv, "Express API");
+  el("text", {x: 494, y: 146, class: "t3"}, srv, "Node.js · Render web service");
+  el("line", {x1: 505, y1: 170, x2: 505, y2: 760, stroke: "var(--st-line)", "stroke-width": 3, "stroke-linecap": "round"});
+  const station = (id, y, t, s, acc) => {
+    const n = g(id, "node", null, "--acc:" + (acc || "var(--c-server)"));
+    el("rect", {x: 530, y, width: 290, height: 50, rx: 12, class: "box"}, n);
+    el("text", {x: 548, y: y + 22, class: "t1"}, n, t);
+    if (s) el("text", {x: 548, y: y + 41, class: "t2"}, n, s);
+    el("circle", {cx: 505, cy: y + 25, r: 6, fill: "var(--st-line)"});
+    return n;
+  };
+  station("s-cors", 158, "cors()", "is this website allowed?");
+  station("s-route", 220, "Router", "POST /api/main_job");
+  const au = g("s-auth", "node", null, "--acc:var(--c-fix)");
+  const auO = g("o-auth-orig", "opt", au);
+  const auF = g("o-auth-fix", "opt", au);
+  station("s-multer", 344, "multer", "save file to uploads/");
+  station("s-checks", 406, "mainJob()", "file? job description?");
+  station("s-pdf", 468, "pdf-parse", "PDF → plain text");
+  station("s-edit", 530, "editResume()", "prompt → OpenAI");
+  const sc = station("s-score", 592, "Score extraction", null);
+  el("text", {x: 548, y: 633, class: "t2 opt", id: "o-score-orig"}, sc, "6 regex patterns");
+  el("text", {x: 548, y: 633, class: "t2 opt", id: "o-score-fix"}, sc, "");
+  station("s-save", 654, "Save to MongoDB", "keep last 5 per user");
+  station("s-res", 716, "res.json()", "send the result back");
+  const ex = g("o-exit", "opt");
+  el("rect", {x: 600, y: 774, width: 330, height: 36, rx: 9, fill: "color-mix(in srgb, var(--c-bad) 22%, var(--st-panel))", stroke: "var(--c-bad)"}, ex);
+  const rt = g("o-retry", "opt");
+  el("rect", {x: 600, y: 774, width: 330, height: 36, rx: 9, fill: "color-mix(in srgb, var(--c-fix) 18%, var(--st-panel))", stroke: "var(--c-fix)"}, rt);
+
+  const disk = g("n-disk", "node", null, "--acc:var(--c-server)");
+  el("rect", {x: 850, y: 330, width: 176, height: 92, rx: 12, class: "box"}, disk);
+  el("text", {x: 866, y: 356, class: "t1"}, disk, "uploads/");
+  el("text", {x: 866, y: 376, class: "t2"}, disk, "server disk");
+  const f = g("o-file", "opt", disk);
+  el("rect", {x: 864, y: 388, width: 148, height: 24, rx: 6, fill: "var(--st-panel2)", stroke: "var(--c-tok)"}, f);
+  el("text", {x: 873, y: 405, class: "tm", style: "font-size:11px"}, f, "resume-17…-4821.pdf");
+  const del = g("o-deleted", "opt", disk);
+  el("text", {x: 866, y: 444, fill: "var(--c-bad)", style: "font:700 13px var(--f-mono)"}, del, "file deleted ✕");
+
+  const env = g("n-env", "node", null, "--acc:var(--c-server)");
+  el("rect", {x: 850, y: 500, width: 176, height: 150, rx: 12, class: "box"}, env);
+  el("text", {x: 866, y: 526, class: "t1"}, env, "process.env");
+  ["OPENAI_API_KEY ••••", "JWT_SECRET ••••", "MONGODB_URI ••••", "CORS_ORIGIN"].forEach((t, i) => el("text", {x: 866, y: 552 + i * 22, class: "tm", style: "font-size:11.5px"}, env, t));
+
+  /* OpenAI */
+  const ai = g("n-openai", "node", null, "--acc:var(--c-ai)");
+  el("rect", {x: 1150, y: 90, width: 380, height: 240, rx: 46, class: "box"}, ai);
+  [[1255, 100, 42], [1345, 86, 54], [1438, 104, 38]].forEach(([cx, cy, r]) => el("circle", {cx, cy, r, class: "box", style: "stroke:none"}, ai));
+  el("text", {x: 1340, y: 192, "text-anchor": "middle", class: "t1b"}, ai, "OpenAI API");
+  el("text", {x: 1340, y: 218, "text-anchor": "middle", class: "t2"}, ai, "POST /v1/chat/completions");
+  el("text", {x: 1340, y: 240, "text-anchor": "middle", class: "t2"}, ai, "model: gpt-4-turbo");
+  const th = g("o-thinking", "opt", ai);
+  [1310, 1340, 1370].forEach((x, i) => el("circle", {cx: x, cy: 282, r: 8, fill: "var(--c-ai)", id: "dot" + i}, th));
+  el("text", {x: 1340, y: 360, "text-anchor": "middle", class: "t3"}, null, "outside the server · billed per token");
+
+  /* MongoDB */
+  const db = g("n-mongo", "node", null, "--acc:var(--c-db)");
+  el("path", {d: "M1170 548v270a160 28 0 0 0 320 0v-270", class: "box"}, db);
+  el("ellipse", {cx: 1330, cy: 548, rx: 160, ry: 28, class: "box"}, db);
+  el("text", {x: 1330, y: 602, "text-anchor": "middle", class: "t1b"}, db, "MongoDB Atlas");
+  el("text", {x: 1330, y: 626, "text-anchor": "middle", class: "t2"}, db, "collections: users · resumes");
+  const docs = ["{ Software Engineer · Acme · 82 }", "{ Backend Engineer · 74 }", "{ Full-stack Developer · 91 }", "{ Data Engineer · 55 }", "{ SDE I · N/A }", "{ Frontend Engineer · 68 }"];
+  docs.forEach((t, i) => {
+    const m = g("md" + i, "md", db);
+    el("rect", {x: 1196, y: 640, width: 268, height: 28, rx: 6, class: "doc-card"}, m);
+    el("text", {x: 1208, y: 659, class: "tm", style: "font-size:11.5px"}, m, t);
+  });
+  const dd = g("o-dbdown", "opt");
+  el("path", {d: "M1250 600l160 200M1410 600l-160 200", stroke: "var(--c-bad)", "stroke-width": 10, "stroke-linecap": "round"}, dd);
+  const hl = g("o-health", "opt");
+  el("rect", {x: 560, y: 34, width: 420, height: 36, rx: 9, fill: "color-mix(in srgb, var(--c-fix) 16%, var(--st-panel))", stroke: "var(--c-fix)"}, hl);
+
+  /* packets */
+  const tok = (id, label, w, cls) => {
+    const t = g(id, "tok" + (cls ? " " + cls : ""));
+    el("rect", {x: -w / 2, y: -17, width: w, height: 34, rx: 10, class: "tb-r"}, t);
+    el("text", {x: 0, y: 5, "text-anchor": "middle", class: "tb-t"}, t, label);
+    return t;
+  };
+  tok("tk-login", "signin", 92); tok("tk-users", "findOne", 96); tok("tk-jwt", "JWT", 64);
+  tok("tk-req", "POST /api/main_job", 196); tok("tk-file", "resume.pdf", 120); tok("tk-text", "resume text", 128);
+  tok("tk-prompt", "prompt", 92); tok("tk-reply", "reply text", 116); tok("tk-num", "score: 82", 112);
+  tok("tk-doc", "{ document }", 132); tok("tk-res", "200 JSON", 108); tok("tk-json", "{ JSON }", 104, "fix");
+  tok("tk-err", "", 150, "fix"); tok("tk-key", "API key", 100); tok("tk-401", "", 140, "bad");
+  tok("tk-trip", "request", 104);
+}
+
+/* ================= engine ================= */
+const SHOTS = {wide: [800, 450, 1600], intro: [430, 392, 1100], browser: [330, 440, 880], pipeTop: [740, 300, 820], pipeMid: [740, 480, 820], openai: [1000, 370, 1150], parser: [720, 600, 760], mongo: [1060, 640, 1000], back: [620, 560, 1150]};
+const CARRY = {scr: "form", shot: "wide", auth: "orig", ls: "empty", score: "orig", file: false, docs: "before", db: "up"};
+const SPEEDS = [0.75, 1, 1.25, 1.5];
+const words = s => s.replace(/`/g, "").split(/\s+/).length;
+let resolved = [], starts = [], TOTAL = 0;
+function prep() {
+  let st = Object.assign({}, CARRY), ins = null, t = 0;
+  BEATS.forEach((b, i) => {
+    st = Object.assign({}, st, b.set || {});
+    if (b.shot) st.shot = b.shot;
+    if (b.ins) ins = b.ins;
+    b.dur = b.dur || Math.min(17, Math.max(5.5, words(b.cap) / 2.45 + 2));
+    resolved[i] = {st: Object.assign({}, st), ins};
+    starts[i] = t; t += b.dur;
+  });
+  TOTAL = t;
+}
+const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function pathPoint(pts, u) {
+  let L = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let r = clamp(u, 0, 1) * L;
+  for (let i = 0; i < seg.length; i++) { if (r <= seg[i] || i === seg.length - 1) { const k = seg[i] ? r / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } r -= seg[i]; }
+  return pts[pts.length - 1];
+}
+function specPts(s) { if (s.at) return [s.at, s.at]; if (s.p === "rail") return [[505, s.y[0]], [505, s.y[1]]]; return PATHS[s.p]; }
+function camScale(name) { return name !== "wide" && $("stage").clientWidth < 600 ? 0.8 : 1; }
+function vb(name) { const [cx, cy, w0] = SHOTS[name]; const w = w0 * camScale(name), h = w * 9 / 16; return [cx - w / 2, cy - h / 2, w, h]; }
+
+let t = 0, playing = false, cur = -1, speedI = 1, voice = false, speechDone = true, lastNow = performance.now(), dirty = true, started = false;
+const touched = new Set();
+const OPT_ALL = () => W.querySelectorAll(".opt");
+
+function richCap(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function beatAt(time) { let i = 0; while (i < BEATS.length - 1 && starts[i + 1] <= time) i++; return i; }
+
+function enter(i) {
+  const b = BEATS[i], R = resolved[i], st = R.st;
+  touched.forEach(e => { e.removeAttribute("style"); }); touched.clear();
+  W.querySelectorAll(".node").forEach(n => n.classList.remove("lit", "warn"));
+  (b.lit || []).forEach(id => { const n = $(id); if (n) n.classList.add("lit"); });
+  (b.warn || []).forEach(id => { const n = $(id); if (n) n.classList.add("warn"); });
+  OPT_ALL().forEach(o => o.classList.remove("on"));
+  const on = new Set(b.on || []);
+  on.add(st.auth === "fix" ? "o-auth-fix" : "o-auth-orig");
+  on.add(st.ls === "full" ? "o-ls-full" : "o-ls-empty");
+  on.add(st.score === "fix" ? "o-score-fix" : "o-score-orig");
+  if (st.file) on.add("o-file");
+  if (st.db === "down") on.add("o-dbdown");
+  on.forEach(id => { const o = $(id); if (o) o.classList.add("on"); });
+  W.querySelectorAll(".scr").forEach(s => s.classList.toggle("on", s.id === "scr-" + st.scr));
+  docsState(st.docs);
+  FX.typeForm(1);
+  W.querySelectorAll(".wire").forEach(w => w.classList.remove("hot"));
+  (b.tok || []).forEach(s => { if (s.p && s.p !== "rail") { const w = $("w-" + s.p); if (w) w.classList.add("hot"); } });
+  W.querySelectorAll(".tok").forEach(x => x.classList.remove("on"));
+  const ch = CHAPTERS[b.c];
+  $("chTag").textContent = `${b.c + 1}. ${ch.name}`;
+  $("capK").textContent = `Chapter ${b.c + 1} of ${CHAPTERS.length} · ${ch.name}`;
+  $("capT").innerHTML = richCap(b.cap);
+  $("asks").innerHTML = ch.asks && ch.asks.length ? "<b>Answers:</b>" + ch.asks.map(a => `<span>${esc(a)}</span>`).join("") : "";
+  const ins = R.ins || {t: "", l: []};
+  $("insT").textContent = ins.t;
+  $("insB").innerHTML = ins.l.map(l => `<div class="ln">${esc(l) || "&nbsp;"}</div>`).join("");
+  document.querySelectorAll(".chb").forEach((x, k) => x.setAttribute("aria-current", k === b.c ? "true" : "false"));
+  if (playing && voice) speak(b.cap); else speechDone = true;
+}
+
+function docsState(s) {
+  for (let i = 0; i < 6; i++) {
+    const m = $("md" + i); m.classList.remove("new", "old");
+    let slot, vis;
+    if (s === "after") { slot = i; vis = i < 5; } else { slot = i - 1; vis = i > 0; }
+    m.style.transform = `translateY(${Math.max(0, slot) * 34}px)`; m.style.opacity = vis ? 1 : 0;
+  }
+}
+
+function frameAt(time, now) {
+  const i = beatAt(time);
+  if (i !== cur) { enter(i); cur = i; }
+  const b = BEATS[i], lt = time - starts[i], p = clamp(lt / b.dur, 0, 1);
+  const prevShot = i > 0 ? resolved[i - 1].st.shot : resolved[i].st.shot;
+  const a = vb(prevShot), z = vb(resolved[i].st.shot), k = RM ? 1 : ease(clamp(lt / 1.15, 0, 1));
+  W.setAttribute("viewBox", a.map((v, j) => (v + (z[j] - v) * k).toFixed(1)).join(" "));
+  const byId = {};
+  (b.tok || []).forEach(s => (byId[s.k] = byId[s.k] || []).push(s));
+  for (const id in byId) {
+    const specs = byId[id], node = $(id);
+    const vis = specs.some(s => !s.show || (p >= s.show[0] && p <= s.show[1]));
+    node.classList.toggle("on", vis);
+    let s = specs.find(x => x.w && p >= x.w[0] && p <= x.w[1]) || specs.filter(x => !x.w || p > x.w[1]).pop() || specs[0];
+    const w = s.w || [0.12, 0.72];
+    const u = s.at ? 1 : ease(clamp((p - w[0]) / (w[1] - w[0]), 0, 1));
+    const [x, y] = pathPoint(specPts(s), s.rev ? 1 - u : u);
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  }
+  const lines = $("insB").children, ins = resolved[i].ins;
+  if (ins) {
+    const n = lines.length, show = ins.all ? n : Math.max(1, Math.ceil(n * clamp(p / 0.5, 0, 1)));
+    for (let j = 0; j < n; j++) lines[j].classList.toggle("show", j < show);
+    if (ins === b.ins && ins.hl) ins.hl.forEach(([pp, ln, cls]) => { if (lines[ln]) lines[ln].classList.toggle(cls || "hl", p >= pp); });
+  }
+  if (b.fx && FX[b.fx]) FX[b.fx](p, lt, b);
+  if (resolved[i].st.scr === "loading") $("spinner").setAttribute("transform", `rotate(${((now || 0) / 3) % 360} 220 400)`);
+  if (b.on && b.on.includes("o-thinking")) [0, 1, 2].forEach(d => $("dot" + d).setAttribute("opacity", (0.35 + 0.65 * Math.max(0, Math.sin((now || 0) / 220 - d * 0.9))).toFixed(2)));
+  $("scrub").value = Math.round(time / TOTAL * 1000);
+  $("time").textContent = `${fmt(time)} / ${fmt(TOTAL)}`;
+}
+
+const style = (e, s) => { touched.add(e); Object.assign(e.style, s); };
+const FX = {
+  cycle4(p) { const ids = ["n-browser", "n-server", "n-openai", "n-mongo"]; const k = Math.min(3, Math.floor(p * 4.4)); ids.forEach((id, j) => $(id).classList.toggle("lit", j === k || p > .92)); },
+  typeForm(p) {
+    const set = (id, full, a, bb) => { const e = $(id); const n = Math.round(full.length * clamp((p - a) / (bb - a), 0, 1)); e.textContent = full.slice(0, n); };
+    set("f-file", "resume.pdf", 0.05, 0.15); set("f-title", "Software Engineer", 0.18, 0.38); set("f-co", "Acme", 0.4, 0.46);
+    set("f-jd1", "We’re hiring a Software Engineer", 0.5, 0.66); set("f-jd2", "to build APIs in Node.js and React,", 0.66, 0.8); set("f-jd3", "with CI/CD and testing…", 0.8, 0.9);
+  },
+  fileArrive(p) { style($("o-file"), {opacity: p > 0.72 ? 1 : 0}); },
+  deleteFile(p) { style($("o-file"), {opacity: String(1 - clamp((p - 0.3) / 0.2, 0, 1))}); style($("o-deleted"), {opacity: p > 0.45 ? 1 : 0}); },
+  keep5(p) {
+    const m = i => $("md" + i);
+    const slide = clamp((p - 0.08) / 0.25, 0, 1);
+    for (let i = 1; i < 6; i++) style(m(i), {transform: `translateY(${(i - 1 + slide) * 34}px)`, opacity: 1});
+    style(m(0), {transform: "translateY(0px)", opacity: String(clamp((p - 0.25) / 0.12, 0, 1))});
+    m(0).classList.toggle("new", p > 0.25);
+    m(5).classList.toggle("old", p > 0.5);
+    if (p > 0.7) style(m(5), {opacity: String(1 - clamp((p - 0.7) / 0.12, 0, 1)), transform: `translateY(${5 * 34}px)`});
+  },
+  sumUp(p) {
+    const v = [26, 20, 17, 10, 9]; const lines = $("insB").children;
+    const k = clamp((p - 0.15) / 0.45, 0, 1), tot = Math.round(v.reduce((a, b) => a + b, 0) * k);
+    if (lines[2]) { lines[2].textContent = `total = ${tot}${k >= 1 ? "   (server-computed, 0 to 100)" : ""}`; lines[2].classList.toggle("ok", k >= 1); }
+  },
+  clock(p) { $("clockT").textContent = fmt(p * 420); },
+  trip(p) {
+    const node = $("tk-trip"); node.classList.add("on");
+    const [x, y] = pathPoint(PATHS.trip, ease(clamp(p / 0.92, 0, 1)));
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    const seq = ["n-browser", "s-cors", "s-route", "s-multer", "s-checks", "s-pdf", "s-edit", "n-openai", "s-edit", "s-score", "s-save", "n-mongo", "s-res", "n-browser"];
+    const k = Math.min(seq.length - 1, Math.floor(clamp(p / 0.92, 0, 1) * seq.length));
+    W.querySelectorAll(".node").forEach(n => n.classList.remove("lit"));
+    $(seq[k]).classList.add("lit");
+    W.querySelectorAll(".scr").forEach(s => s.classList.toggle("on", s.id === (p < 0.12 ? "scr-form" : p < 0.9 ? "scr-loading" : "scr-result")));
+  }
+};
+
+function speak(text) {
+  try {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { speechDone = true; return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/`/g, "").replace(/[“”]/g, "\"").replace(/’/g, "'"));
+    u.rate = SPEEDS[speedI];
+    speechDone = false;
+    const fin = () => { speechDone = true; };
+    u.onend = fin; u.onerror = fin;
+    setTimeout(fin, (words(text) / 2 * 1000) / SPEEDS[speedI] + 5000);
+    speechSynthesis.speak(u);
+  } catch (e) { speechDone = true; }
+}
+function stopSpeech() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} speechDone = true; }
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
+  if (playing) {
+    const i = beatAt(t), end = starts[i] + BEATS[i].dur;
+    let nt = t + dt * SPEEDS[speedI];
+    if (voice && !speechDone && nt >= end - 0.04) nt = end - 0.04;
+    t = Math.min(TOTAL, nt);
+    if (t >= TOTAL) { playing = false; setPlayUI(); }
+    frameAt(t, now);
+  } else if (dirty || (BEATS[cur] && (BEATS[cur].on || []).includes("o-thinking"))) { frameAt(t, now); dirty = false; }
+  requestAnimationFrame(loop);
+}
+function setPlayUI() {
+  $("playIco").innerHTML = playing ? '<path d="M6.5 4.5h4v15h-4zm7 0h4v15h-4z"/>' : '<path d="M7 4.5v15l12.5-7.5z"/>';
+  $("playLbl").textContent = playing ? "Pause" : (t >= TOTAL - 0.01 ? "Replay" : "Play");
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("bigPlay").hidden = playing || (started && t < TOTAL - 0.01);
+  $("bigPlayLbl").textContent = t >= TOTAL - 0.01 ? "Watch again" : "Play the walkthrough";
+}
+function play() { if (t >= TOTAL - 0.01) { t = 0; cur = -1; } playing = true; started = true; setPlayUI(); if (voice) { cur = -1; } }
+function pause() { playing = false; stopSpeech(); setPlayUI(); dirty = true; }
+function seek(time) { t = clamp(time, 0, TOTAL - 0.001); cur = -1; stopSpeech(); dirty = true; frameAt(t, performance.now()); setPlayUI(); }
+function step(d) { const i = beatAt(t); const j = clamp(i + d, 0, BEATS.length - 1); started = true; seek(starts[j] + (playing ? 0 : Math.min(BEATS[j].dur * 0.999, BEATS[j].dur))); }
+
+function init() {
+  build(); prep();
+  const nav = $("chapters");
+  CHAPTERS.forEach((c, k) => {
+    const first = BEATS.findIndex(b => b.c === k), last = BEATS.length - 1 - [...BEATS].reverse().findIndex(b => b.c === k);
+    const d = starts[last] + BEATS[last].dur - starts[first];
+    const bt = document.createElement("button");
+    bt.className = "chb"; bt.type = "button";
+    bt.innerHTML = `<span class="n">${String(k + 1).padStart(2, "0")}</span><span>${esc(c.name)}</span><span class="d">${fmt(d)}</span>`;
+    bt.addEventListener("click", () => { started = true; seek(starts[first]); if (!playing) play(); });
+    nav.appendChild(bt);
+    const tick = document.createElement("i"); tick.style.left = (starts[first] / TOTAL * 100) + "%"; $("ticks").appendChild(tick);
+  });
+  $("play").addEventListener("click", () => playing ? pause() : play());
+  $("bigPlay").addEventListener("click", play);
+  $("prev").addEventListener("click", () => step(-1));
+  $("next").addEventListener("click", () => step(1));
+  $("scrub").addEventListener("input", e => { started = true; seek(e.target.value / 1000 * TOTAL); });
+  $("speed").addEventListener("click", () => { speedI = (speedI + 1) % SPEEDS.length; $("speedLbl").textContent = SPEEDS[speedI] + "×"; });
+  $("voice").addEventListener("click", () => { voice = !voice; $("voice").setAttribute("aria-pressed", voice ? "true" : "false"); if (voice && playing) speak(BEATS[beatAt(t)].cap); if (!voice) stopSpeech(); });
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (e.key === " " && tag !== "button" && tag !== "input") { e.preventDefault(); playing ? pause() : play(); }
+    else if (e.key === "ArrowRight" && tag !== "input") { e.preventDefault(); step(1); }
+    else if (e.key === "ArrowLeft" && tag !== "input") { e.preventDefault(); step(-1); }
+    else if (e.key === "v" || e.key === "V") $("voice").click();
+  });
+  window.addEventListener("resize", () => { dirty = true; });
+  // first frame: the overview, fully drawn
+  t = Math.min(BEATS[0].dur * 0.99, BEATS[0].dur); frameAt(t, performance.now()); t = 0; cur = -1; dirty = false;
+  setPlayUI();
+  requestAnimationFrame(loop);
+}
+init();
+})();
+
+</script>
+</body></html>

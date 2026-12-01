@@ -84,6 +84,7 @@ export const experience = [
       "Built an AEM tool (TypeScript, React, REST APIs) that lets content authors generate SEO-friendly URLs.",
       "Cut deployment errors 30% with Jenkins CI/CD, raised code coverage 20% and fixed 30+ browser and WCAG issues. Received AKQA's Q3 award for the IWC project.",
     ],
+    story: { href: "/stories/akqa", label: "Read the AKQA deep dive" },
   },
   {
     id: "bluepi",

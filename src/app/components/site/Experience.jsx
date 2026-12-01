@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { experience } from "../../data/profile";
 import { ArrowRight, ArrowUpRight } from "./icons";
+import WatchLink from "./WatchLink";
+import { slugFromStoryHref } from "../../data/animations";
 
 export default function Experience() {
   return (
@@ -73,6 +75,7 @@ export default function Experience() {
                         <ArrowRight />
                       </Link>
                     )}
+                    {job.story && <WatchLink slug={slugFromStoryHref(job.story.href)} className="text-[15px]" />}
                     {job.links?.map((l) => (
                       <a
                         key={l.href}

@@ -1,0 +1,113 @@
+Player.run({
+  title: "LeetCode Power-Up Chrome extension",
+  intro: "Follow one LeetCode problem page from the moment it opens: a content script injects a sidebar, fetches solution videos from the YouTube Data API by the problem's title, and keeps a note for that problem in chrome.storage.",
+  back: {href: "/stories/leetcode-power-up", label: "Back to the deep dive"},
+  legend: [["client", "LeetCode page"], ["server", "Content script"], ["fix", "Injected sidebar"], ["ai", "YouTube Data API"], ["db", "chrome.storage"], ["muted", "Build and config"], ["tok", "Data moving"]],
+  note: "The problem (Two Sum), the slugs, the note text and the video slots are examples.",
+  world: [
+    {t: "box", id: "n-env", x: 40, y: 140, w: 320, h: 100, c: "muted", title: ".env file", sub: "holds the API key · git-ignored", lines: ["never committed to the repo"]},
+    {t: "box", id: "n-vite", x: 40, y: 280, w: 320, h: 120, c: "muted", title: "Vite build", sub: "bundles the extension", lines: ["injects the key at build time", "writes the extension files"]},
+    {t: "box", id: "n-manifest", x: 40, y: 440, w: 320, h: 150, c: "muted", title: "manifest.json", sub: "Manifest V3", lines: ["permissions", "content script for", "  LeetCode problem pages"]},
+    {t: "circle", id: "n-user", cx: 96, cy: 710, r: 36, c: "client", title: "Learner", sub: "opens a problem page"},
+
+    {t: "box", id: "n-tab", x: 400, y: 70, w: 720, h: 640, c: "client", dashed: true, title: "Chrome tab", sub: "leetcode.com/problems/<slug>/", children: [
+      {t: "box", id: "n-problem", x: 420, y: 130, w: 330, h: 180, c: "client", title: "Problem panel", sub: "LeetCode's own UI, left as is", lines: [{text: "title: Two Sum", id: "pr0"}, "url: /problems/two-sum/", "", "description · editor · tests"]},
+      {t: "box", id: "n-cs", x: 420, y: 370, w: 330, h: 220, c: "server", title: "Content script", sub: "runs on LeetCode problem pages", lines: [{text: "1. wait for DOM ready", id: "cs0"}, {text: "2. check: a problem page?", id: "cs1"}, {text: "3. read title and slug", id: "cs2"}, {text: "4. inject the sidebar", id: "cs3"}, {text: "", id: "cs4", c: "fix"}]},
+      {t: "box", id: "n-side", x: 790, y: 130, w: 310, h: 560, c: "fix", dashed: true, hidden: true, title: "Power-Up sidebar", sub: "injected beside the problem", children: [
+        {t: "box", id: "n-videos", x: 805, y: 190, w: 280, h: 230, c: "fix", title: "Solution videos", sub: "top 3 to 5 for this problem", lines: [{text: "▶ video 1", id: "v0"}, {text: "▶ video 2", id: "v1"}, {text: "▶ video 3", id: "v2"}, {text: "  3 to 5 shown", id: "v3"}, {text: "", id: "v4"}]},
+        {t: "box", id: "n-notes", x: 805, y: 440, w: 280, h: 235, c: "fix", title: "Scratchpad", sub: "one note per problem", lines: [{text: "use a hash map:", id: "nt0"}, {text: "value → index, one pass", id: "nt1"}, {text: "", id: "nt2"}, {text: "auto-saved", id: "nt3", c: "db"}]}
+      ]}
+    ]},
+    {t: "text", x: 400, y: 750, text: "no page refresh: the sidebar joins the live page", cls: "t2"},
+
+    {t: "cloud", id: "n-yt", x: 1170, y: 110, w: 380, h: 210, c: "ai", title: "YouTube Data API v3", sub: "search by problem title"},
+    {t: "text", id: "yt0", x: 1360, y: 253, text: "", cls: "tm", anchor: "middle"},
+    {t: "cyl", id: "n-store", x: 1200, y: 410, w: 320, h: 300, c: "db", title: "chrome.storage", sub: "notes, kept across sessions"},
+    {t: "text", id: "st0", x: 1360, y: 608, text: "two-sum → note", cls: "tm", anchor: "middle"},
+
+    {t: "wire", id: "w-env", pts: [[200, 240], [200, 280]]},
+    {t: "wire", id: "w-vite", pts: [[200, 400], [200, 440]]},
+    {t: "wire", id: "w-man", pts: [[360, 515], [420, 515]]},
+    {t: "wire", id: "w-read", pts: [[585, 310], [585, 370]]},
+    {t: "wire", id: "w-inject", pts: [[750, 480], [805, 480]]},
+    {t: "wire", id: "w-yt", pts: [[1085, 260], [1135, 260], [1135, 230], [1170, 230]]},
+    {t: "wire", id: "w-store", pts: [[1085, 560], [1200, 560]]},
+    {t: "path", id: "p-user", pts: [[132, 710], [380, 710], [380, 220], [420, 220]]},
+    {t: "path", id: "p-trip", pts: [[132, 710], [380, 710], [380, 220], [585, 220], [585, 480], [805, 480], [945, 300], [1135, 260], [1135, 230], [1360, 230], [1135, 230], [945, 300], [945, 560], [1085, 560], [1360, 560]]},
+
+    {t: "token", id: "tk-key", label: "API key"},
+    {t: "token", id: "tk-cs", label: "content script"},
+    {t: "token", id: "tk-open", label: "opens /problems/two-sum/"},
+    {t: "token", id: "tk-read", label: "title + slug"},
+    {t: "token", id: "tk-inject", label: "inject sidebar"},
+    {t: "token", id: "tk-q", label: "search: Two Sum"},
+    {t: "token", id: "tk-res", label: "top results", k: "fix"},
+    {t: "token", id: "tk-err", label: "rate limit / network error", k: "bad"},
+    {t: "token", id: "tk-retry", label: "retry"},
+    {t: "token", id: "tk-save", label: "auto-save"},
+    {t: "token", id: "tk-load", label: "note for two-sum", k: "fix"},
+    {t: "token", id: "tk-trip", label: "two-sum"}
+  ],
+  shots: {left: [560, 400, 1200], cs: [600, 390, 900], page: [760, 400, 960], side: [1130, 410, 1060]},
+  chapters: ["What it is", "Build and config", "On a problem page", "Solution videos", "The scratchpad", "Choices and lessons", "The whole trip"],
+  beats: [
+    {c: 0, shot: "wide", show: ["n-side"],
+     cap: "Solving a LeetCode problem often means switching away to YouTube tutorials or to separate notes. I built LeetCode Power-Up, a Chrome extension that puts the top solution videos and a per-problem scratchpad in a sidebar next to the problem.",
+     ins: {t: "The project", l: ["Chrome extension · Manifest V3", "", "JavaScript (ES6+), HTML5, CSS3", "Vite, npm, Git", "YouTube Data API v3", "chrome.storage, chrome.runtime", "", "goal: no switching away from LeetCode"]}},
+    {c: 0, show: ["n-side"], fx: [{f: "cycle", ids: ["n-vite", "n-cs", "n-videos", "n-yt", "n-notes", "n-store"]}],
+     cap: "Five parts: a Vite build that bundles the extension with its API key, a content script that runs on LeetCode problem pages, the sidebar it injects, the YouTube Data API for videos, and chrome.storage for notes.",
+     ins: {t: "The parts", l: ["build      Vite, .env, manifest.json", "content    detects the page, injects UI", "sidebar    videos + scratchpad", "YouTube    Data API v3 search", "storage    chrome.storage, per problem"]}},
+
+    {c: 1, shot: "left", lit: ["n-env", "n-vite"], tok: [{k: "tk-key", p: "w-env", w: [0.15, 0.55]}],
+     cap: "The YouTube API key sits in a .env file that git ignores. Vite reads it and injects it at build time, so the key is never written into the source code. I set this up for development and production builds and documented how to keep the key safe.",
+     ins: {t: "API key handling", l: [".env    the key, listed in .gitignore", "Vite    injects it at build time", "", "the key never appears in source code", "separate setup for development", "and production"], hl: [[0.6, 3, "ok"]]}},
+    {c: 1, lit: ["n-manifest", "n-cs"], tok: [{k: "tk-cs", p: "w-man", w: [0.2, 0.6], show: [0.18, 1]}],
+     cap: "The manifest follows Manifest V3. It declares the extension's permissions and registers the content script for LeetCode problem pages, so Chrome runs my code each time one of those pages opens.",
+     ins: {t: "manifest.json (simplified)", l: ["\"manifest_version\": 3,", "\"permissions\": [ … ],", "\"content_scripts\": [{", "  matches: LeetCode problem pages,", "  js: the bundled content script", "}]"], hl: [[0.5, 3]]}},
+
+    {c: 2, shot: "cs", lit: ["n-problem", "n-cs"], set: {text: {cs0: "1. wait for DOM ready ✓"}}, tok: [{k: "tk-open", p: "p-user", w: [0.05, 0.4], show: [0, 0.5]}],
+     cap: "A learner opens a problem. Before touching the page, the content script waits until the DOM is ready. Injecting earlier could clash with LeetCode's own rendering, so the sidebar only goes in once the page is in place.",
+     ins: {t: "Timing", l: ["page opens → content script starts", "wait for DOM ready", "then inject", "", "too early → conflicts with the page"], hl: [[0.5, 1, "ok"]]}},
+    {c: 2, lit: ["n-problem", "n-cs"], set: {text: {cs1: "2. a problem page? ✓ yes", cs2: "3. title Two Sum · slug two-sum"}}, tok: [{k: "tk-read", p: "w-read", w: [0.15, 0.55]}],
+     cap: "It checks that this is a problem page, then reads the problem's title and the slug from the URL. The title becomes the YouTube search query. The slug becomes the storage key for this problem's note.",
+     ins: {t: "What it reads", l: ["title  →  the YouTube search query", "slug   →  the scratchpad's storage key", "", "here: Two Sum, /problems/two-sum/"]}},
+    {c: 2, shot: "page", lit: ["n-cs", "n-side"], set: {show: {"n-side": true}, text: {cs3: "4. inject the sidebar ✓", v0: "loading…", v1: "", v2: "", v3: "", nt0: "loading note…", nt1: "", nt3: ""}},
+     tok: [{k: "tk-inject", p: "w-inject", w: [0.1, 0.45], show: [0, 0.55]}], fx: [{f: "reveal", ids: ["n-side"], a: 0.45, b: 0.5}],
+     cap: "Then it injects the sidebar beside the problem, building its DOM nodes and attaching event listeners. The sidebar adapts to LeetCode's layout and leaves LeetCode's own interface as it is. Nothing reloads.",
+     ins: {t: "Injection", l: ["create the sidebar's DOM nodes", "attach event listeners", "fit beside LeetCode's layout", "", "LeetCode's own UI is unchanged", "no page refresh"], hl: [[0.6, 4, "ok"]]}},
+
+    {c: 3, shot: "side", lit: ["n-videos", "n-yt"], set: {text: {yt0: "search: Two Sum"}}, tok: [{k: "tk-q", p: "w-yt", w: [0.1, 0.5]}],
+     cap: "The sidebar's request handler builds a search query from the problem title and calls the YouTube Data API v3. The call returns a Promise and is awaited with async/await, so the page never blocks, and the sidebar shows a loading state while it waits.",
+     ins: {t: "The search request", l: ["query   from the problem title", "API     YouTube Data API v3 search", "style   Promise + async/await", "UI      loading state, never blocked"]}},
+    {c: 3, lit: ["n-videos"], set: {text: {v0: "▶ video 1", v1: "▶ video 2", v2: "▶ video 3", v3: "  3 to 5 shown", yt0: ""}}, tok: [{k: "tk-res", p: "w-yt", w: [0.1, 0.5], rev: true}],
+     cap: "Results come back, and relevance filtering keeps the top 3 to 5 videos. That is enough to find a good explanation without burying the problem under a long list.",
+     ins: {t: "Picking videos", l: ["search results", "→ relevance filtering", "→ keep the top 3 to 5", "", "few enough to scan at a glance"], hl: [[0.5, 2, "ok"]]}},
+    {c: 3, warn: ["n-yt"], tok: [{k: "tk-err", p: "w-yt", w: [0.08, 0.4], rev: true, show: [0, 0.5]}, {k: "tk-retry", p: "w-yt", w: [0.55, 0.85], show: [0.53, 1]}],
+     cap: "Calls can fail. The handler catches YouTube rate-limit errors and network failures and has retry logic for failed calls, and the sidebar gives feedback during each call instead of sitting silent.",
+     ins: {t: "When a call fails", l: ["rate limit       → caught", "network failure  → caught", "retry logic for failed calls", "feedback shown in the sidebar"], hl: [[0.2, 0, "bad"], [0.3, 1, "bad"], [0.6, 2, "ok"]]}},
+
+    {c: 4, shot: "side", lit: ["n-notes", "n-store"], set: {text: {nt0: "use a hash map:", nt1: "value → index, one pass", nt3: ""}}, fx: [{f: "type", id: "nt1", text: "value → index, one pass", a: 0.2, b: 0.6}],
+     cap: "Below the videos is a scratchpad. Each problem gets its own note, stored in chrome.storage under a key made from the problem's slug, so notes for different problems never mix.",
+     ins: {t: "Per-problem keys", l: ["key = the problem's slug", "", "two-sum          → its note", "add-two-numbers  → another note"]}},
+    {c: 4, lit: ["n-notes", "n-store"], set: {text: {nt3: "auto-saved", st0: "two-sum → note saved"}}, tok: [{k: "tk-save", p: "w-store", w: [0.15, 0.55]}],
+     cap: "As the note changes, the editor auto-saves it to chrome.storage. That storage belongs to the browser, so the note survives closing it, and the notes need no server or other outside service.",
+     ins: {t: "Auto-save", l: ["edit the note → auto-save", "chrome.storage: two-sum → note", "", "kept across browser sessions", "no external dependency"], hl: [[0.5, 3, "ok"]]}},
+    {c: 4, lit: ["n-store", "n-notes"], set: {text: {nt3: "loaded when the page opened", st0: "two-sum → note"}}, tok: [{k: "tk-load", p: "w-store", w: [0.15, 0.55], rev: true}],
+     cap: "In a later session, the same problem page reads its note by slug as the page loads and puts it back in the scratchpad, next to the videos.",
+     ins: {t: "Coming back", l: ["open /problems/two-sum/ again", "→ read chrome.storage by slug", "→ show the note", "", "another problem → another note"]}},
+
+    {c: 5, shot: "wide", fx: [{f: "seq", ids: ["n-side", "n-cs", "n-store", "n-vite"], a: 0.1, b: 0.85, keep: false}],
+     cap: "A few choices shaped it. A sidebar beside the page keeps LeetCode's interface intact. Promise-based calls keep the UI responsive. chrome.storage means notes need no backend. A modular layout leaves room for more video sources or note templates later.",
+     ins: {t: "Design choices", l: ["sidebar         beside the page, not in it", "Promises        the UI never blocks", "chrome.storage  no backend for notes", "Vite + .env     key kept out of the code", "modular         room for more sources,", "                note templates"]}},
+    {c: 5, shot: "left", lit: ["n-manifest", "n-cs", "n-vite"],
+     cap: "Building it taught me how Manifest V3 extensions fit together: content scripts and the extension lifecycle, chrome.storage for data and chrome.runtime for messaging inside the extension, the YouTube Data API's errors and limits, and Vite settings for bundling an extension.",
+     ins: {t: "What I learned", l: ["Manifest V3 and the extension lifecycle", "content scripts and DOM injection", "chrome.storage for persistent data", "chrome.runtime for extension messaging", "YouTube Data API errors and limits", "Vite config for extension builds"]}},
+
+    {c: 6, shot: "wide", fx: [{f: "trip", path: "p-trip", token: "tk-trip", anchors: [["n-user", [132, 710]], ["n-problem", [585, 220]], ["n-cs", [585, 480]], ["n-videos", [945, 300]], ["n-yt", [1360, 230]], ["n-notes", [945, 560]], ["n-store", [1360, 560]]]}], dur: 15,
+     cap: "The whole trip: a learner opens a problem, the content script waits for the DOM, reads the title and slug, and injects the sidebar. The sidebar fetches the top videos from YouTube by title and loads this problem's note from chrome.storage by slug, saving each edit.",
+     ins: {t: "End to end", all: true, l: ["1  open a LeetCode problem page", "2  wait for DOM ready", "3. read title and slug", "4. inject the sidebar", "5  title → YouTube search → top 3 to 5", "6  slug → chrome.storage → the note", "7  edits auto-save"], hl: [[0.05, 0], [0.15, 1], [0.25, 2], [0.35, 3], [0.55, 4], [0.75, 5], [0.9, 6]]}},
+    {c: 6, lit: ["n-side"],
+     cap: "In one sentence: a Manifest V3 Chrome extension that injects a sidebar on LeetCode problem pages, with the top 3 to 5 YouTube solution videos for the problem and a scratchpad note per problem that auto-saves to chrome.storage.",
+     ins: {t: "In 30 seconds", all: true, l: ["“A Chrome extension for LeetCode. A", "content script waits for the page, reads", "the problem's title and slug, and injects", "a sidebar. The title drives a YouTube", "Data API search for the top 3 to 5", "videos; the slug keys a scratchpad note", "in chrome.storage that auto-saves and", "comes back next session.”"]}}
+  ]
+});

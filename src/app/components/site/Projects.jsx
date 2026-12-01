@@ -2,6 +2,7 @@ import Link from "next/link";
 import { earlierProjects, person, projects } from "../../data/profile";
 import { storyHref } from "../../data/stories";
 import { ArrowRight, ArrowUpRight, GitHubMark } from "./icons";
+import WatchLink from "./WatchLink";
 
 function StackItem({ item }) {
   return (
@@ -63,6 +64,7 @@ function ProjectCard({ project }) {
         Read the deep dive
         <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
       </p>
+      <WatchLink slug={project.repo} className="-mb-2 text-[15px]" />
     </article>
   );
 }
@@ -132,6 +134,7 @@ export default function Projects() {
                   Deep dive
                   <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
                 </span>
+                <WatchLink slug={p.story} label="Watch" compact className="ml-5 text-[14px]" />
               </li>
             ))}
           </ul>

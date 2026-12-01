@@ -3,6 +3,7 @@ import Link from "next/link";
 import { apps, person } from "../../data/profile";
 import { storyHref } from "../../data/stories";
 import { ArrowRight, ArrowUpRight } from "./icons";
+import WatchLink from "./WatchLink";
 
 export default function Apps() {
   return (
@@ -66,6 +67,7 @@ export default function Apps() {
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   )}
+                  {app.story && <WatchLink slug={app.story} className="text-[15px]" />}
                 </div>
               </div>
             </article>

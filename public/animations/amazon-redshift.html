@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body>
+<title>Redshift SHOW Filtering</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a video player. A dark 16:9 "screen" holds one living map of the Redshift SHOW path; a camera pans across it while packets and rows move. Captions and transport sit under the screen; a packet inspector sits beside it on wide screens and below it on phones. */
+:root{
+  --bg:#F2F3F8; --surface:#FFFFFF; --sunk:#E8EAF2; --ink:#141A2B; --muted:#586078; --line:#D7DAE6; --accent:#2F55D4;
+  --f-display:"Space Grotesk","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  /* the screen is always dark, like a video frame */
+  --st-bg:#0D1221; --st-grid:#151C33; --st-panel:#151C31; --st-panel2:#1C2541; --st-line:#2C3760; --st-ink:#E9EDF8; --st-muted:#8F9CC2;
+  --c-client:#5DB8EE; --c-server:#F2A541; --c-ai:#A890FF; --c-db:#5CCB8C; --c-tok:#FFD66B; --c-bad:#F2837A; --c-fix:#6FE0C0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0B0F1C; --surface:#131A2C; --sunk:#1A2238; --ink:#E8ECF7; --muted:#A0A8C4; --line:#28304F; --accent:#8EA6FF; color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+header.top h1{margin:0;font:700 clamp(24px,3.4vw,36px)/1.1 var(--f-display);letter-spacing:-.02em}
+header.top p{margin:4px 0 0;color:var(--muted);font-size:14.5px;max-width:62ch}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:40px;font:600 14px var(--f-body);color:var(--muted);text-decoration:none;margin-bottom:6px}.back:hover{color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+@media (max-width:1050px){.layout{grid-template-columns:minmax(0,1fr)}}
+.player{display:grid;gap:12px;min-width:0}
+.stage{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--st-bg);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(10,15,40,.55)}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.big-play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(rgba(13,18,33,.15),rgba(13,18,33,.55));border:0;cursor:pointer;color:#fff}
+.big-play span{display:inline-flex;align-items:center;gap:12px;background:rgba(13,18,33,.82);border:1px solid rgba(255,255,255,.18);padding:14px 22px 14px 18px;border-radius:999px;font:600 16px var(--f-body);backdrop-filter:blur(4px)}
+.big-play svg{position:static;width:22px;height:22px;fill:var(--c-tok)}
+.chapter-tag{position:absolute;left:12px;top:12px;background:rgba(13,18,33,.78);color:var(--st-ink);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 11px;font:600 12px var(--f-mono);letter-spacing:.04em;pointer-events:none;max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.caption{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;min-height:7.2em}
+.cap-k{font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+.cap-t{font:500 clamp(16.5px,1.9vw,19.5px)/1.5 var(--f-body);text-wrap:pretty}
+.cap-t code{font:600 .88em var(--f-mono);background:var(--sunk);padding:1px 5px;border-radius:5px}
+.asks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.asks b{font-weight:600;color:var(--muted)}
+.asks span{background:var(--sunk);border-radius:999px;padding:3px 10px;color:var(--ink)}
+
+.transport{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.trow{display:flex;align-items:center;gap:8px}
+.tb{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-width:40px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;font-size:13.5px;white-space:nowrap}
+.tb svg{width:18px;height:18px;fill:currentColor}
+.tb:hover{border-color:var(--accent)}
+.tb.main{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.tb[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.time{font:600 12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp{flex:1}
+.scrub{position:relative;height:26px}
+.scrub input{position:absolute;inset:0;width:100%;margin:0;accent-color:var(--accent);background:transparent;cursor:pointer}
+.ticks{position:absolute;left:0;right:0;top:3px;height:4px;pointer-events:none}
+.ticks i{position:absolute;top:0;width:2px;height:20px;margin-top:-1px;background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:1px}
+@media (max-width:560px){.tb .lbl{display:none}.time{font-size:11px}.trow{gap:5px}.tb{min-width:36px;padding:0 8px}}
+
+.side{display:grid;gap:12px;position:sticky;top:12px;min-width:0}
+@media (max-width:1050px){.side{position:static}}
+.inspector{background:var(--st-bg);color:var(--st-ink);border-radius:14px;overflow:hidden;border:1px solid var(--st-line)}
+.ins-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--st-line);background:var(--st-panel)}
+.ins-h b{font:600 13.5px var(--f-body)}
+.ins-h span{font:600 10.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--st-muted)}
+.ins-b{padding:12px 14px 14px;font:500 12.5px/1.62 var(--f-mono);min-height:240px;max-height:440px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.ln{opacity:0;transform:translateX(-4px);transition:opacity .25s,transform .25s,background .3s,color .3s;border-radius:4px;padding:0 4px;margin:0 -4px}
+.ln.show{opacity:1;transform:none}
+.ln.dim{color:var(--st-muted)}
+.ln.hl{background:rgba(255,214,107,.16);color:#FFE7A3}
+.ln.ok{color:var(--c-db)}
+.ln.bad{color:var(--c-bad)}
+.ln em{font-style:normal;color:var(--c-tok)}
+.chapters{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:2px}
+.chapters h2{margin:4px 6px 6px;font:600 11.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.chb{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border:0;background:transparent;border-radius:9px;padding:7px 8px;cursor:pointer;font-size:14px}
+.chb:hover{background:var(--sunk)}
+.chb[aria-current="true"]{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.chb .n{font:600 12px var(--f-mono);color:var(--muted)}
+.chb .d{font:500 11.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+
+/* ---------- inside the screen (SVG) ---------- */
+.w-bg{fill:var(--st-bg)}
+.box{fill:var(--st-panel);stroke:var(--st-line);stroke-width:2;transition:stroke .35s,fill .35s}
+.node{--acc:var(--c-server)}
+.node.lit .box{stroke:var(--acc);fill:color-mix(in srgb,var(--acc) 17%,var(--st-panel))}
+.node.lit{filter:drop-shadow(0 0 12px color-mix(in srgb,var(--acc) 55%,transparent))}
+.node.warn .box{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 14%,var(--st-panel))}
+.t1{fill:var(--st-ink);font:600 17px var(--f-body)}
+.t1b{fill:var(--st-ink);font:700 22px var(--f-display)}
+.t2{fill:var(--st-muted);font:500 12.5px var(--f-mono)}
+.t3{fill:var(--st-muted);font:500 14px var(--f-body)}
+.tm{fill:var(--st-ink);font:500 12px var(--f-mono)}
+.tsm{fill:var(--st-ink);font:500 13px var(--f-body)}
+.fill-panel2{fill:var(--st-panel2)}
+.wire{fill:none;stroke:var(--st-line);stroke-width:2.5;stroke-dasharray:2 7;stroke-linecap:round;transition:stroke .35s}
+.wire.hot{stroke:var(--c-tok);stroke-dasharray:none;opacity:.7}
+.opt{opacity:0;transition:opacity .45s}
+.opt.on{opacity:1}
+.scr{opacity:0;transition:opacity .45s}
+.scr.on{opacity:1}
+.tok{opacity:0;transition:opacity .25s}
+.tok.on{opacity:1}
+.tok .tb-r{fill:var(--c-tok)}
+.tok .tb-t{fill:#1A1400;font:700 13px var(--f-mono)}
+.tok.bad .tb-r{fill:var(--c-bad)}
+.tok.fix .tb-r{fill:var(--c-fix)}
+.dashbox{fill:none;stroke:var(--st-muted);stroke-width:2;stroke-dasharray:6 6}
+.doc-card{fill:var(--st-panel2);stroke:var(--st-line);stroke-width:1.5;transition:fill .35s,stroke .35s,opacity .45s}
+.md.new .doc-card{stroke:var(--c-db);fill:color-mix(in srgb,var(--c-db) 22%,var(--st-panel2))}
+.md.old .doc-card{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 22%,var(--st-panel2))}
+.md{transition:opacity .45s,transform .6s}
+.node{transition:opacity .45s}
+.node.ghost{opacity:.26}
+.t2s{fill:var(--st-muted);font:500 11px var(--f-mono)}
+header.top p code{font:600 .9em var(--f-mono);background:var(--sunk);padding:1px 5px;border-radius:5px}
+.cell{fill:var(--st-line);transition:fill .2s}
+.chip{opacity:0}
+.chip-r{fill:var(--st-panel2);stroke:var(--st-line);stroke-width:1.5}
+.chip-t{fill:var(--st-ink);font:600 11px var(--f-mono)}
+.chip.hit .chip-r{stroke:var(--c-db);fill:color-mix(in srgb,var(--c-db) 24%,var(--st-panel2))}
+.chip.miss .chip-r{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 18%,var(--st-panel2))}
+.chip.cut .chip-r{stroke:var(--c-bad);fill:color-mix(in srgb,var(--c-bad) 40%,var(--st-panel2))}
+.chip.ghost .chip-r{fill:none;stroke:var(--st-muted);stroke-dasharray:4 4}
+.chip.ghost .chip-t{fill:var(--st-muted)}
+#gateR{transition:fill .15s}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition-duration:.001s!important}}
+#world text{white-space:pre}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <a class="back" href="/stories/amazon-redshift">‹ Back to the deep dive</a>
+      <h1>Redshift SHOW Filtering</h1>
+      <p>One driver request, from <code>getTables</code> to the rows it gets back, through the Redshift engine code I changed during my AWS internship. Code lines are simplified pseudocode, not Amazon source.</p>
+    </div>
+    <div class="legend" aria-label="Color key">
+      <span><i style="background:var(--c-client)"></i>Client and driver</span>
+      <span><i style="background:var(--c-server)"></i>Redshift engine</span>
+      <span><i style="background:var(--c-db)"></i>Catalog sources</span>
+      <span><i style="background:var(--c-ai)"></i>Row checks + memory</span>
+      <span><i style="background:var(--c-tok)"></i>Data moving</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="player">
+      <div class="stage" id="stage">
+        <svg id="world" viewBox="0 0 1600 900" role="img" aria-label="Animated map of a SHOW request: JDBC driver, Redshift query engine stages, catalog sources, row checks and memory"></svg>
+        <div class="chapter-tag" id="chTag"></div>
+        <button class="big-play" id="bigPlay" type="button" aria-label="Play the walkthrough"><span><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg><span id="bigPlayLbl">Play the walkthrough</span></span></button>
+      </div>
+      <div class="caption" aria-live="polite">
+        <div class="cap-k" id="capK"></div>
+        <div class="cap-t" id="capT"></div>
+        <div class="asks" id="asks"></div>
+      </div>
+      <div class="transport">
+        <div class="scrub">
+          <div class="ticks" id="ticks"></div>
+          <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Position in the walkthrough">
+        </div>
+        <div class="trow">
+          <button class="tb" id="prev" type="button" aria-label="Previous step" title="Previous step (←)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L18 5.5v13z"/></svg></button>
+          <button class="tb main" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4.5v15l12.5-7.5z"/></svg><span class="lbl" id="playLbl">Play</span></button>
+          <button class="tb" id="next" type="button" aria-label="Next step" title="Next step (→)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5.5 14.5 12 6 18.5z"/></svg></button>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button class="tb" id="voice" type="button" aria-pressed="false" title="Read the captions aloud (V)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span class="lbl">Voice</span></button>
+          <button class="tb" id="speed" type="button" title="Playback speed"><span id="speedLbl">1×</span></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="inspector" aria-label="What the engine sees">
+        <div class="ins-h"><b id="insT">Inspector</b><span>what the engine sees</span></div>
+        <div class="ins-b" id="insB"></div>
+      </section>
+      <nav class="chapters" id="chapters" aria-label="Chapters"><h2>Chapters</h2></nav>
+      <p class="note">Keys: Space play/pause · ← → step · V voice. The BI tool, the w6_ table names and the 5,000-row walkthrough are examples. The benchmark numbers are real results from my internship.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+const CHAPTERS = [
+  {name: "What I built", asks: []},
+  {name: "The old way", asks: []},
+  {name: "The contract", asks: []},
+  {name: "Parsing", asks: []},
+  {name: "Analyzing", asks: []},
+  {name: "Checking every row", asks: []},
+  {name: "SHOW GRANTS", asks: []},
+  {name: "Memory", asks: []},
+  {name: "Narrowing", asks: []},
+  {name: "The numbers", asks: []},
+  {name: "Testing and failure", asks: []},
+  {name: "Status and trade-offs", asks: []},
+  {name: "The whole trip", asks: []}
+];
+
+const ROWS_FILTER = [["w6_t1 · TABLE", 0], ["w6_v1 · VIEW", 1], ["w6_t2 · TABLE", 0], ["w6_t3 · TABLE", 0], ["w6_v2 · VIEW", 1], ["w6_t4 · TABLE", 0]];
+
+const BEATS = [
+/* 1 · What I built */
+{c: 0, shot: "wide", set: {sql: "old", eng: "old", cap: "old", rte: false, flag: false, pred: false, hint: false, ver: false, src: "cat", missing: false, recv: ["—", "no request yet"]}, lit: ["n-engine"],
+ cap: "In summer 2026 I was an SDE intern on Amazon Redshift. I built server-side WHERE filtering in C++ for four SHOW commands: TABLES, SCHEMAS, COLUMNS and GRANTS.",
+ ins: {t: "The internship", l: ["team:    Amazon Redshift (AWS)", "role:    SDE intern, Jun to Sep 2026", "where:   East Palo Alto, CA", "code:    C++ in a PostgreSQL-based engine", "", "built:   SHOW … WHERE <predicate>", "         TABLES · SCHEMAS · COLUMNS · GRANTS", "", "result:  exact-name lookup 2.7 s → 127 ms", "         (~21×, schema with 30,000 tables)"]}},
+{c: 0, fx: "cycle",
+ cap: "There are five parts. On the left is a client: a BI tool that talks through the JDBC driver. In the middle is Redshift’s query engine. On the right are the catalog sources, a lab where each row gets checked, and the memory each row uses.",
+ ins: {t: "The parts", l: ["client   BI tool + JDBC driver", "         (ODBC and Python: same shape)", "engine   parser → analyzer → executor", "sources  local catalog, cross-database,", "         external schemas", "lab      candidate rows, one at a time", "memory   where each row’s tuple lives"]}},
+{c: 0, shot: "client", lit: ["n-app", "n-driver"], tok: [{k: "tk-call", p: "a2d", w: [0.3, 0.75], show: [0.2, 0.85]}],
+ cap: "Here is one request. An example BI tool wants only the views in `dev.public`. It calls the JDBC method `getTables` and passes the type VIEW.",
+ ins: {t: "The driver call", l: ["DatabaseMetaData.getTables(", "  catalog:          \"dev\",", "  schemaPattern:    \"public\",", "  tableNamePattern: \"%\",", "  types:            [\"VIEW\"] )", "", "It should get back only views."], hl: [[0.5, 4]]}},
+
+/* 2 · The old way */
+{c: 1, shot: "client", lit: ["n-driver"], tok: [{k: "tk-sqlold", p: "d2p", w: [0.35, 0.9]}],
+ cap: "Before my change, SHOW TABLES took one LIKE pattern on the object name, and nothing else. There was no way to say “only views.” So the driver sent `LIKE '%'`, which matches every relation.",
+ ins: {t: "What the driver had to send", l: ["SHOW TABLES FROM SCHEMA dev.public", "  LIKE '%';", "", "-- one trailing LIKE, on the leaf name only", "-- no type filter", "-- no ILIKE: LIKE was case-sensitive only", "-- no AND / OR"], hl: [[0.3, 1]]}},
+{c: 1, shot: "sources", lit: ["s-collect", "n-src"], tok: [{k: "tk-all", p: "src2c", w: [0.2, 0.8]}],
+ cap: "The server collected everything in the schema: tables, views, materialized views, late-binding views, external tables, shared tables and more. Every new subtype made this fetch-and-discard worse.",
+ ins: {t: "SHOW TABLES returns all of these", l: ["regular tables", "views", "materialized views", "late-binding views", "external tables", "shared tables", "federated tables", "… and more"]}},
+{c: 1, shot: "lab", lit: ["n-lab"], warn: ["s-cap"], fx: "conveyor", old: true, dur: 15,
+ rows: [["row 1 · TABLE", 0], ["row 2 · VIEW", 0], ["row 3 · TABLE", 0], ["…", 0], ["row 100,000", 0], ["row 100,001 · VIEW", 2]],
+ lab: {t: "The old order", sub: "collect → cap → send → client filters", gate: false, cap: true, free: false, c: "every relation"},
+ cap: "This was the correctness hole. SHOW had a legacy row cap of about 100,000 rows, and it applied before any filtering. A view past the cap was cut off on the server.",
+ ins: {t: "The old order", l: ["1  collect a broad result", "2  apply the row cap (~100,000)", "3  return that slice", "4  the client filters", "", "a match past the cap is cut at step 2,", "and the client can’t get it back"], hl: [[0.35, 1, "bad"], [0.75, 5, "bad"], [0.75, 6, "bad"]]}},
+{c: 1, shot: "client", set: {missing: true, recv: ["~100,000", "rows, then the driver drops non-views"]}, lit: ["n-recv", "n-driver"], tok: [{k: "tk-rowsold", p: "s2r", w: [0.05, 0.4]}],
+ cap: "The driver got that capped slice. It threw away everything that wasn’t a view, in driver code. The view past the cap never arrived, and nothing told the user. It was silently dropped.",
+ ins: {t: "What the client saw", l: ["received:  ~100,000 rows (the cap)", "kept:      the views inside that slice", "missing:   any view past the cap", "error:     none", "", "slow, and wrong"], hl: [[0.5, 2, "bad"], [0.65, 3, "bad"]]}},
+{c: 1, lit: ["n-driver", "n-app"],
+ cap: "Three more pressures pointed to the same fix. ODBC metadata calls can require case-insensitive matching, and SHOW LIKE was case-sensitive only. Customers already filtered system views with WHERE. And the grammar was growing one keyword per filter.",
+ ins: {t: "Four reasons for one WHERE clause", l: ["1  driver compliance (the main one):", "   getTables type filters must become", "   a server predicate", "2  ODBC SQL_ATTR_METADATA_ID matches", "   case-insensitively → WHERE absorbs ILIKE", "3  customers already use WHERE on SVV:", "   svv_all_tables WHERE database_name IN (…)", "4  one keyword per filter → one general path"]}},
+{c: 1, shot: "wide", set: {sql: "new", eng: "new", cap: "new", missing: false, recv: ["—", "waiting for the new request"]}, lit: ["s-analyze", "s-allow", "s-prep", "s-qual"],
+ cap: "My fix, in one sentence: add a WHERE clause to the SHOW commands so the server filters first. The cap then counts only rows that already match. The stages that just lit up are the new ones.",
+ ins: {t: "The fix", l: ["SHOW TABLES FROM SCHEMA dev.public", "  WHERE table_type = 'VIEW';", "", "server: filter → cap → sort → send", "the cap counts matches, not the catalog"], hl: [[0.3, 1, "ok"]]}},
+
+/* 3 · The contract */
+{c: 2, shot: "engTop", lit: ["s-allow"],
+ cap: "We agreed on a two-month must-finish list: WHERE on SHOW TABLES, COLUMNS and SCHEMAS, with a small, fixed set of operators. SHOW GRANTS was included too, and went to review with the rest.",
+ ins: {t: "The contract", l: ["commands:  SHOW TABLES FROM SCHEMA", "           SHOW COLUMNS FROM TABLE", "           SHOW SCHEMAS FROM DATABASE", "           + SHOW GRANTS (reviewed too)", "", "operators: =  <>  LIKE  NOT LIKE", "           ILIKE  NOT ILIKE  IN  NOT IN", "           IS NULL  IS NOT NULL", "           AND  OR  NOT  ( )", "values:    string literals, bound params", "LIMIT:     still applies, after WHERE", "empty result: success, as with LIKE"]}},
+{c: 2, warn: ["s-allow"],
+ cap: "What stayed out mattered just as much: subqueries, joins, CTEs, aggregates, window functions, function calls like LOWER, and comparing one column to another. Every accepted operator is a promise to keep.",
+ ins: {t: "Out of scope, on purpose", l: ["subqueries · JOINs · CTEs", "aggregates · window functions", "function calls: LOWER, SUBSTR", "  (ILIKE already covers case)", "column vs column:", "  schema_name = table_name", "RESULT_SCAN over SHOW", "projection: a separate feature"]}},
+{c: 2,
+ cap: "Projection, returning fewer columns, was the other half of the same effort. I left it out on purpose. Drivers hurt more from extra rows than extra columns, and shipping both risked finishing neither.",
+ ins: {t: "Trade-off: rows before columns", l: ["extra rows     → the real cost for drivers", "extra columns  → a smaller cost", "", "both at once   → risk finishing neither", "so:            ship WHERE well,", "               projection later"], hl: [[0.7, 4, "ok"]]}},
+{c: 2, lit: ["s-parse"],
+ cap: "LIKE was already public, so how should it live next to WHERE? Four options were written down, and B, allowing both and AND-ing them, was recommended. My tests show a stricter final grammar: using both is an error, and LIKE goes inside the WHERE.",
+ ins: {t: "LIKE next to WHERE", l: ["A  LIKE or WHERE, never both", "B  both allowed, AND-ed   ← recommended", "C  rewrite LIKE into WHERE", "   (could silently lose pushdown)", "D  deprecate LIKE (breaking change)", "", "final grammar, per my tests:", "  … LIKE 'x' WHERE …  → error", "  … WHERE table_name LIKE 'w6_%'  ✓"], hl: [[0.25, 1], [0.7, 7, "bad"], [0.8, 8, "ok"]]}},
+{c: 2, shot: "engAll", set: {flag: "on", ver: true}, lit: ["s-gate", "n-flag", "o-ver"],
+ cap: "Two rollout details. A new config switch gates the feature, separate from the existing discovery switch, so it can be rolled back on its own. And the discovery version was bumped, so a driver can tell that the server filters and skip its own filter.",
+ ins: {t: "Safe to turn on and off", l: ["config switch:  new, separate from the", "                queryless-discovery switch", "switch off:     feature-not-supported error", "                before any execution", "discovery ver:  bumped → drivers can tell", "sort:           by leaf name, after filtering", "ORDER BY:       not supported"]}},
+
+/* 4 · Parsing */
+{c: 3, shot: "client", lit: ["n-driver"], tok: [{k: "tk-sql", p: "d2p", w: [0.3, 0.9]}],
+ cap: "Now the new path, step by step. The driver sends `SHOW TABLES FROM SCHEMA dev.public WHERE table_type = 'VIEW'`. It reaches the parser first.",
+ ins: {t: "The statement", l: ["SHOW TABLES FROM SCHEMA dev.public", "WHERE table_type = 'VIEW';"], hl: [[0.6, 1]]}},
+{c: 3, shot: "engTop", lit: ["s-parse"], tok: [{k: "tk-tree", at: [445, 175]}],
+ cap: "The SHOW grammar rules now accept a WHERE clause. The raw expression tree is stored on the statement. The copy, equality and debug-print functions learn the new field. Nothing is evaluated yet.",
+ ins: {t: "Parser", l: ["SHOW TABLES … [ WHERE <expr> ]", "", "statement.where = raw tree:", "  (column table_type) = (const 'VIEW')", "", "copy / equal / debug print: + where field", "nothing runs yet", "", "(names simplified)"]}},
+
+/* 5 · Analyzing */
+{c: 4, shot: "engTop", lit: ["s-analyze"], tok: [{k: "tk-tree", p: "rail", y: [175, 237], w: [0.05, 0.4]}],
+ cap: "This was the hard part. SHOW is a utility statement: it skips the planner, and its rows are made up on the fly. There is no real table with a column called `table_type`. So what does the WHERE point at?",
+ ins: {t: "The problem", l: ["SHOW = a utility statement", "  no planner", "  no RangeTblEntry, no Plan, no PlanState", "  rows are synthesized", "", "WHERE table_type = 'VIEW'", "      ^^^^^^^^^^", "      which table has this column?"], hl: [[0.55, 6, "bad"], [0.55, 7, "bad"]]}},
+{c: 4, lit: ["s-analyze"],
+ cap: "One option was a hand-written resolver: hard-code every column and type, then rebuild operator lookup, casts and NULL logic. That copy would drift from SELECT. So I reused PostgreSQL’s analyzer and executor instead.",
+ ins: {t: "Trade-off: reuse, don’t rewrite", l: ["a hand-written resolver would need:", "  every result column + type", "  operator lookup, type coercion", "  “WHERE must be boolean”", "  three-valued NULL logic", "  → slowly drifts from SELECT", "", "reuse: the same analyzer + executor", "that SELECT, UPDATE and DELETE use"], hl: [[0.6, 5, "bad"], [0.8, 7, "ok"], [0.8, 8, "ok"]]}},
+{c: 4, set: {rte: true}, lit: ["s-analyze", "n-rte"],
+ cap: "The missing piece: the analyzer can only resolve `table_type` if a range-table entry exposes it. So I built a synthetic entry from the SHOW command’s result descriptor. A values-style entry was the closest existing pattern.",
+ ins: {t: "Synthetic range-table entry", l: ["rte = synthetic entry, built from the", "      SHOW TABLES result descriptor", "  table_name, table_type, remarks, …", "", "transformExpr(where)", "  → table_type resolves like in SELECT", "  → coerced to boolean", "", "SHOW COLUMNS, SCHEMAS: own descriptor", "extended column, fields off → clear error"], hl: [[0.5, 5, "ok"]]}},
+{c: 4, lit: ["s-analyze"],
+ cap: "Now SQL type rules come for free. `table_name = 42` is accepted, because PostgreSQL inserts the cast. `ordinal_position = 'foo'` fails at parse time with “operator does not exist,” and the session stays up.",
+ ins: {t: "SELECT behavior, for free", l: ["WHERE table_name = 42", "  → accepted: a cast is inserted", "", "WHERE ordinal_position = 'foo'", "  → ERROR: operator does not exist", "  → at parse time; session stays up", "", "column names: case-insensitive"], hl: [[0.25, 1, "ok"], [0.6, 4, "bad"]]}},
+{c: 4, shot: "engTop", lit: ["s-allow"],
+ cap: "Next, a walker checks the analyzed tree against the allowlist. The machinery underneath could analyze far more SQL than I wanted to promise. So anything outside the safe subset is rejected right here.",
+ ins: {t: "The allowlist walker keeps", l: ["boolean structure: AND, OR, NOT", "whitelisted comparison operators", "IN-lists", "null tests", "column references", "constants, parameters, type relabels", "", "anything else → a specific error", "the walker is the compatibility promise"]}},
+{c: 4, shot: "client", warn: ["s-allow"], tok: [{k: "tk-err", p: "eAllow", w: [0.2, 0.75]}],
+ cap: "Error text was part of the feature. An unknown column, a function call and a subquery each get a clear message, so the user knows exactly what to fix.",
+ ins: {t: "The error messages", l: ["column \"foo\" does not exist", "  in the SHOW TABLES result", "", "function calls are not supported in", "  WHERE for SHOW; use ILIKE for", "  case-insensitive matching", "", "subqueries are not supported"]}},
+
+/* 6 · Checking every row */
+{c: 5, shot: "engMid", lit: ["s-gate", "n-flag"],
+ cap: "Execution starts at the SHOW TABLES dispatcher. If the config switch is off, the user gets a feature-not-supported error before anything runs. If a legacy discovery path sees a WHERE clause, it errors right away. An old path can never quietly ignore the filter.",
+ ins: {t: "Dispatch", l: ["switch off + WHERE", "  → ERROR: feature not supported", "", "legacy discovery path + WHERE", "  → ERROR right away", "  → never returns unfiltered rows", "", "live path → continue"], hl: [[0.5, 5, "ok"], [0.85, 7, "ok"]]}},
+{c: 5, shot: "sources", lit: ["s-collect", "n-src", "src-local", "src-xdb", "src-ext"], tok: [{k: "tk-cands", p: "src2c", w: [0.2, 0.75]}],
+ cap: "The live path collects candidate rows from each source: the local catalog, other databases, external schemas. In this walkthrough, that’s 5,000 candidates. Nothing has been filtered yet.",
+ ins: {t: "Collect", l: ["for each source:", "  local catalog", "  cross-database", "  external schema", "  → candidate rows", "", "walkthrough: 5,000 candidates", "(a picture of the loop, not a benchmark)"]}},
+{c: 5, shot: "engMid", set: {pred: "table_type = 'VIEW'"}, lit: ["s-prep", "n-pred"],
+ cap: "Then `ExecPrepareExpr` builds the runtime expression tree, once per statement. Parameter bindings attach here. The per-row loop never recompiles the expression.",
+ ins: {t: "Prepare once", l: ["estate = CreateExecutorState();", "attach parameter bindings;", "pred = ExecPrepareExpr(where, estate);", "", "// once per statement, never per row"], hl: [[0.45, 2]]}},
+{c: 5, shot: "labwide", lit: ["s-qual", "n-lab"], fx: "conveyor", rows: ROWS_FILTER, dur: 15,
+ lab: {t: "Checking each candidate", sub: "WHERE table_type = 'VIEW'"},
+ cap: "Now the loop. Each candidate becomes a heap tuple in the shape of the SHOW result. `ExecQual` runs the prepared predicate on it and answers keep or drop.",
+ ins: {t: "Per row (simplified)", l: ["for each candidate row:", "  tuple = form_tuple(row)", "  point the scan slot at tuple", "  reset the expression context", "  if ExecQual(pred, econtext):", "      keep(tuple)   // counts toward cap", "  else:", "      drop it"], hl: [[0.3, 4]]}},
+{c: 5, shot: "lab", lit: ["n-lab"], fx: "conveyor", rows: [["remarks: NULL", 1], ["remarks: 'sales'", 0], ["remarks: NULL", 1], ["remarks: 'tmp'", 0]],
+ lab: {t: "NULL, the SQL way", sub: "WHERE remarks IS NULL"},
+ cap: "FALSE and NULL both fail a WHERE, and PostgreSQL already gets that right. So `remarks IS NULL` works with no special case. Comparing with NULL is unknown, and IS NULL is the way to ask.",
+ ins: {t: "Three-valued logic", l: ["TRUE   → keep", "FALSE  → drop", "NULL   → drop", "", "remarks = NULL   → unknown → dropped", "remarks IS NULL  → true    → kept", "", "= is case-sensitive; ILIKE is not"], hl: [[0.4, 4, "bad"], [0.6, 5, "ok"]]}},
+{c: 5, lit: ["n-lab", "s-cap"], fx: "conveyor", count: {total: 5000, hits: 50},
+ rows: [["row · TABLE", 0], ["row · TABLE", 0], ["row · VIEW", 1], ["row · TABLE", 0], ["row · TABLE", 0], ["row · TABLE", 0], ["row · VIEW", 1], ["row · TABLE", 0]],
+ lab: {t: "Only matches count", sub: "walkthrough: 5,000 candidates → 50 matches"},
+ cap: "In the walkthrough, 5,000 candidates become 50 matches. Only those 50 count toward the row cap and LIMIT. A real match can no longer fall off the end.",
+ ins: {t: "Cap and LIMIT", l: ["candidates:   5,000", "matches:      50", "cap counts:   50 (matches only)", "LIMIT:        applied after WHERE", "", "old: the cap counted the whole catalog", "new: the cap counts matches"], hl: [[0.85, 6, "ok"]]}},
+{c: 5, shot: "client", set: {recv: ["50", "rows, all views, already filtered"]}, lit: ["s-sort", "s-send", "n-recv"], tok: [{k: "tk-rows", p: "s2r", w: [0.15, 0.55]}],
+ cap: "The 50 matches are sorted by leaf name, as before, and sent back. The driver receives only views. It has nothing left to throw away.",
+ ins: {t: "Back to the client", l: ["sort:   by leaf name (unchanged)", "send:   50 rows", "", "driver: nothing to discard", "cap:    can’t drop a real match"]}},
+{c: 5, shot: "engAll", lit: ["s-qual", "s-cap"],
+ cap: "Two loop shapes share this logic. Buffered commands (TABLES, SCHEMAS and COLUMNS) keep the matches, then sort. Streaming commands (GRANTS and COLUMN GRANTS) check and send each row right away. Either way, only matches count.",
+ ins: {t: "Buffered vs streaming", l: ["buffered:   SHOW TABLES, SCHEMAS, COLUMNS", "            keep matches → sort → send", "", "streaming:  SHOW GRANTS, COLUMN GRANTS", "            check → send right away", "", "both:       cap counts matches only", "modeled on PostgreSQL’s ExecScan loop"]}},
+
+/* 7 · SHOW GRANTS */
+{c: 6, shot: "grants", set: {src: "grants", pred: "privilege_type = 'SELECT'"}, fx: "chain", tok: [{k: "tk-pred", p: "chain", w: [0.1, 0.85]}], dur: 16,
+ cap: "SHOW GRANTS was the odd one. Its rows don’t exist up front. A grant row is assembled while the scan walks users and roles. `privilege_type` is only filled in at the very bottom, when the tuple is built.",
+ ins: {t: "Where the predicate runs", l: ["SHOW GRANTS ON TABLE t1", "  WHERE privilege_type = 'SELECT';", "", "grants entry      creates the predicate", "user & role walk  passes it down", "one identity      passes it down", "tuple is built    ← evaluate here", "", "privilege_type exists only at the end"], hl: [[0.2, 3], [0.4, 4], [0.6, 5], [0.8, 6, "ok"]]}},
+{c: 6, fx: "chain", full: true, tok: [{k: "tk-pred", at: [1500, 300]}],
+ cap: "So the predicate is created once at the grants entry point and passed down through the walk. It runs only when the tuple is built, the moment the row is complete: database, schema, object, type, privilege, identity, grantor.",
+ ins: {t: "The finished row", l: ["[dev, public, t1, TABLE, SELECT,", " alice, user, …]", "", "the builder picks a layout:", "  database request  → database-grant tuple", "  names a column    → column-grant tuple", "  otherwise         → object-grant tuple", "", "SHOW GRANTS FOR a user or role:", "  a different question, its own renderer"]}},
+{c: 6, shot: "lab", lit: ["n-lab"], fx: "conveyor", rows: [["alice · SELECT", 1], ["alice · INSERT", 0]],
+ lab: {t: "Three outcomes, one function", sub: "WHERE privilege_type = 'SELECT'"},
+ cap: "One function handles three cases. A match is sent and returns true, so the caller counts it. A miss frees the tuple and returns false. With no WHERE at all, the predicate is null, so it skips the test and sends the row.",
+ ins: {t: "Three outcomes", l: ["SELECT matches  → send row → true (count)", "INSERT misses   → free tuple → false", "predicate null  → send row → true", "", "null predicate = no WHERE clause:", "nothing to evaluate, so short-circuit"], hl: [[0.3, 0, "ok"], [0.55, 1, "bad"], [0.8, 2]]}},
+{c: 6, shot: "lab", lit: ["n-lab"], fx: "conveyor", limit: 3, after: "8–50: never built", dur: 17,
+ rows: [["1 INSERT", 0], ["2 SELECT", 1], ["3 DELETE", 0], ["4 UPDATE", 0], ["5 SELECT", 1], ["6 INSERT", 0], ["7 SELECT", 1]],
+ lab: {t: "LIMIT 3, fifty grants on t1", sub: "the counter is checked at the top of the loop", gateL: "= 'SELECT'", c: "50 grants"},
+ cap: "LIMIT on a streaming command counts matches, checked at the top of the loop. Take a request for three SELECT grants on a table with fifty grants. INSERT doesn’t count, SELECT does. At three, the loop stops, and grants 8 to 50 are never built.",
+ ins: {t: "The LIMIT loop", l: ["for (const auto& grant : grants) {", "  if (matches == limit) {", "    break;  // already have enough", "  }", "  // build the tuple, test it,", "  // send or free", "}"], hl: [[0.9, 2, "ok"]]}},
+{c: 6, fx: "conveyor", limit: 3, after: "8–50: never built", done: true,
+ rows: [["1 INSERT", 0], ["2 SELECT", 1], ["3 DELETE", 0], ["4 UPDATE", 0], ["5 SELECT", 1], ["6 INSERT", 0], ["7 SELECT", 1]],
+ lab: {t: "LIMIT 3, fifty grants on t1", sub: "LIMIT met: the loop stopped", gateL: "= 'SELECT'", c: "50 grants"},
+ cap: "Checking at the top is the point. A check after the work would build, test and throw away one extra row every time the limit was already met.",
+ ins: {t: "Why check first", l: ["check after the work:", "  build + evaluate + discard", "  one extra row, every time", "", "check at the top:", "  stop before building it"], hl: [[0.6, 5, "ok"]]}},
+
+/* 8 · Memory */
+{c: 7, shot: "memory", set: {src: "cat"}, lit: ["n-mem", "ctx-scr"], tok: [{k: "tk-tuple", at: [1258, 722]}], mem: {w: 6, t: "one tuple: 5 pallocs, about 300 B", s: "the row’s tuple"},
+ cap: "Every row allocates. Each text column, like `dev`, `public` or `VIEW`, is a palloc in the current memory context. PostgreSQL frees a context only when someone resets it, not when a row is done.",
+ ins: {t: "One tuple, five allocations", l: ["CStringGetTextDatum(\"dev\")       palloc 1", "CStringGetTextDatum(\"public\")    palloc 2", "CStringGetTextDatum(\"my_table\")  palloc 3", "CStringGetTextDatum(\"VIEW\")      palloc 4", "heap_formtuple(...)              palloc 5"]}},
+{c: 7, lit: ["n-mem"], fx: "memNo",
+ cap: "Without a reset, every rejected row stays allocated until the whole SHOW ends. About 300 bytes times 20,000 rows is roughly 6 MB. That memory is held for a result that might be a handful of rows.",
+ ins: {t: "No reset", l: ["rows scanned:   20,000", "per tuple:      ~300 B", "held:           ~6 MB until SHOW ends", "client wanted:  maybe a handful of rows"], hl: [[0.7, 2, "bad"]]}},
+{c: 7, lit: ["n-mem"], fx: "memYes",
+ cap: "With a scratch context reset after every row, the peak stays at one tuple, about 300 bytes. It’s one reset, not five frees, because some helpers never hand back a pointer that could be freed.",
+ ins: {t: "The three calls", l: ["before the loop:", "  MemoryContextSwitchTo(scratch)", "each row:", "  MemoryContextReset(scratch)", "after the loop:", "  MemoryContextSwitchTo(caller)", "", "peak: ~300 B instead of ~6 MB"], hl: [[0.4, 3, "ok"], [0.8, 7, "ok"]]}},
+{c: 7, fx: "memOrder", tok: [{k: "tk-tuple", at: [1258, 722], show: [0.08, 0.8]}], dur: 16,
+ cap: "The order of the two resets is the whole trick. The tuple lives in the scratch context. ExecQual’s temporaries live in the expression context, which is emptied inside the match, before the tuple is read. Scratch is emptied after the match returns.",
+ ins: {t: "One iteration, in order", all: true, l: ["1  create the tuple in scratch", "2  match starts: empty the expression", "   context (the tuple isn’t in it)", "3  match reads the tuple: still alive", "4  match returns true or false", "5  caller empties scratch: tuple freed"], hl: [[0.08, 0], [0.28, 1], [0.28, 2], [0.48, 3], [0.64, 4], [0.8, 5, "ok"]]}},
+{c: 7, shot: "wide", warn: ["s-qual"], lit: ["n-mem"], tok: [{k: "tk-err", p: "eQual", w: [0.35, 0.85]}],
+ cap: "The same cleanup covers a row that faults, like a division by zero or a bad cast. PG_TRY and PG_CATCH restore the caller’s memory context, free the executor state, and rethrow a normal query error. The session takes the next statement.",
+ ins: {t: "A fault inside one row", l: ["PG_TRY();", "  ExecQual on this row   // faults", "PG_CATCH();", "  restore the caller memory context;", "  free executor state;", "  PG_RE_THROW();  // a normal query error", "PG_END_TRY();", "", "the session stays usable"], hl: [[0.3, 1, "bad"], [0.55, 3, "ok"], [0.65, 4, "ok"], [0.75, 5]]}},
+
+/* 9 · Narrowing */
+{c: 8, shot: "sources", lit: ["src-local"], fx: "scan", scan: "full", srcL: ["type filter: classify", "every object first"],
+ cap: "Once the filter was correct, the remaining cost was clear. A type filter still makes the source look at every object, build a tuple and throw most away. That saves network transfer, but not the scanning.",
+ ins: {t: "WHERE table_type = 'VIEW'", l: ["the source must classify each object", "before it knows its type", "  → can’t be pushed down", "  → scans broadly, returns matches", "", "saving: transfer only"]}},
+{c: 8, set: {hint: "table_name = 'w6_t1'"}, lit: ["src-local", "n-hint"], fx: "scan", scan: "exact", srcL: ["exact name:", "direct lookup"], tok: [{k: "tk-hint", p: "c2src", w: [0.08, 0.45], show: [0.02, 0.52]}],
+ cap: "An exact name can do better: the catalog can look it up directly. A fixed-prefix LIKE can bound a range. So safe top-level conditions are pulled out of the WHERE and handed to the source as a hint.",
+ ins: {t: "Pushdown hints", l: ["table_name = 'w6_t1'    → direct lookup", "table_name LIKE 'w6_%'  → bounded range", "", "only safe top-level AND-ed conditions", "", "inline only (still correct, may scan all):", "  OR, IN, ILIKE, nested NOT,", "  leading-wildcard LIKE"]}},
+{c: 8, shot: "labwide", set: {hint: "prefix 'w6_'"}, lit: ["s-qual", "n-hint", "n-lab"], fx: "conveyor", rows: [["w6_t1 · TABLE", 0], ["w6_v1 · VIEW", 1], ["w6_v2 · VIEW", 1], ["w6_t2 · TABLE", 0]],
+ lab: {t: "The hint narrows, WHERE decides", sub: "prefix hint 'w6_' · full WHERE re-checks", gateL: "full WHERE"},
+ cap: "The safety rule: every candidate that survives the hint still goes through ExecQual on the original WHERE. A loose hint costs extra work, never a wrong answer. Pushdown changes how much a source scans, not which rows come back.",
+ ins: {t: "Trade-off: pushdown is a hint", l: ["WHERE table_name LIKE 'w6_%'", "  AND table_type = 'VIEW'", "", "hint (prefix 'w6_')  → fewer candidates", "ExecQual(full WHERE) → only the views", "", "loose hint → more work, same rows", "the full WHERE decides the result"], hl: [[0.85, 7, "ok"]]}},
+
+/* 10 · The numbers */
+{c: 9, shot: "bench", on: ["o-bench1"], fx: "bench1",
+ cap: "The headline number. On a schema with 30,000 tables, an exact-name lookup went from 2.7 seconds to 127 milliseconds. That’s about 21 times faster, with identical results.",
+ ins: {t: "Large-schema benchmark", l: ["exact table name, 30,000 tables", "  before: ~2.7 s", "  after:  127 ms", "  → ~21× faster, same rows"], hl: [[0.6, 3, "ok"]]}},
+{c: 9, on: ["o-bench1", "o-speed"], fx: "bench1", full: true, phase: 2,
+ cap: "The gain depends on how selective the filter is. A smaller exact-name case was about 6×. A broad VIEW filter that still matches many rows was only about 1.3×. Each number belongs to its own test.",
+ ins: {t: "Selectivity decides the gain", l: ["exact name, 30K tables   ~21×", "smaller exact-name case  ~6×", "broad VIEW filter        ~1.3×", "", "in short: about 21× on exact-name lookups;", "broad filters gain much less"]}},
+{c: 9, on: ["o-bench2"], fx: "bench2", dur: 17,
+ cap: "Fewer rows on the wire is a separate saving. A subtype filter returned 40 rows instead of about 3,181, about 99% less data. With a patched JDBC driver, materialized-view lookups went from 0 rows to all 40. They fetched 40 rows instead of about 2,041, about 2.2× faster.",
+ ins: {t: "Two different experiments", l: ["subtype filter:", "  ~3,181 → 40 rows returned", "  ~99% less data (~3.8× latency", "  in the write-up)", "", "patched-driver demo, my cluster:", "  materialized views found: 0 → 40", "  rows fetched: ~2,041 → 40", "  ~2.2× faster"]}},
+{c: 9, on: ["o-bench2"], fx: "bench2", full: true,
+ cap: "A candidate build compared against the baseline also showed no significant regression. The SHOW numbers show the gain. That comparison shows the rest of the system kept its speed.",
+ ins: {t: "Regression check", l: ["candidate build vs baseline", "  → no significant regression", "", "targeted SHOW runs   → the gain", "baseline comparison  → nothing else slowed"], hl: [[0.4, 1, "ok"]]}},
+
+/* 11 · Testing and failure */
+{c: 10, shot: "engAll", lit: ["s-parse", "s-analyze", "s-allow", "s-qual"],
+ cap: "I tested in layers. Parse-analyze tests covered valid and rejected shapes. End-to-end tests covered each operator, prepared statements and LIMIT. Integration tests ran on local, cross-database and external sources. And every existing SHOW test had to pass unchanged.",
+ ins: {t: "Test layers", l: ["parse-analyze: valid shapes pass;", "  subquery, function call, unknown", "  column, type mismatch, switch off fail", "end to end: =, IN, LIKE, ILIKE, AND,", "  OR with ( ), IS NULL, NOT LIKE, LIMIT,", "  prepared: table_type = $1", "integration: match + no-match on local,", "  cross-database, external schemas", "existing SHOW tests: pass unchanged"]}},
+{c: 10, lit: ["s-parse", "s-analyze", "s-allow", "s-gate", "s-collect", "s-qual"], dur: 16,
+ cap: "Then 14 edge cases, all tested. A few stand out: an empty result is success, NULL follows PostgreSQL, casts work, prepared statements bind at execute time, and a dropped table owner doesn’t crash the scan.",
+ ins: {t: "14 edge cases, all tested", all: true, l: ["empty candidate set → no executor state", "no matches → zero rows, success", "empty string → evaluates, empty", "NULL compare → unknown; IS NULL matches", "table_name = 42 → cast inserted", "unknown column → parse-analyze error", "subquery, aggregate → subset check", "legacy LIKE + WHERE → grammar error", "feature off → error before execution", "dropped owner → no crash", "= case-sensitive, ILIKE not", "cross-db, external → same filter", "prepared stmt → binds at EXECUTE", "legacy path sees WHERE → errors"],
+  hl: [[0.04, 0, "ok"], [0.1, 1, "ok"], [0.16, 2, "ok"], [0.22, 3, "ok"], [0.28, 4, "ok"], [0.34, 5, "ok"], [0.4, 6, "ok"], [0.46, 7, "ok"], [0.52, 8, "ok"], [0.58, 9, "ok"], [0.64, 10, "ok"], [0.7, 11, "ok"], [0.76, 12, "ok"], [0.82, 13, "ok"]]}},
+{c: 10, shot: "client", warn: ["s-analyze", "s-allow", "s-gate", "s-qual"], tok: [{k: "tk-err", p: "eGate", w: [0.3, 0.8]}],
+ cap: "Put together, the failure modes all fail closed. Bad SQL gets a specific error at parse time. A fault in one row is a normal query error. Feature off errors before execution. A legacy path that sees WHERE errors instead of ignoring it. The session survives every one.",
+ ins: {t: "Five failure modes, all loud", l: ["unknown column      → parse-analyze error", "function, subquery  → allowlist error", "fault in one row    → caught, query error", "feature switch off  → error before running", "legacy path + WHERE → error, never ignored", "", "the session stays usable every time"], hl: [[0.9, 6, "ok"]]}},
+
+/* 12 · Status and trade-offs */
+{c: 11, shot: "client", lit: ["n-driver"],
+ cap: "When my internship ended, the feature was implemented and validated in code review, behind a config switch. The official JDBC driver didn’t send the predicate yet. I proved the client side with a patched demo driver. Production driver integration was a follow-up.",
+ ins: {t: "Status", all: true, l: ["as of:        the end of my internship", "built:        implemented and validated", "              in code review", "rollout:      behind a config switch", "JDBC driver:  the official driver didn’t", "              send the predicate yet", "client side:  proved with a patched", "              demo driver", "follow-up:    production driver integration"]}},
+{c: 11, shot: "wide",
+ cap: "Five trade-offs shaped the design: rows before columns, reuse over rewrite, a narrow allowlist, pushdown as a hint, and how LIKE and WHERE live together.",
+ ins: {t: "Trade-offs", l: ["1  WHERE now, projection later", "2  reuse the analyzer + executor", "3  narrow allowlist = fewer promises", "4  pushdown is a hint; WHERE decides", "5  LIKE + WHERE: B recommended;", "   final grammar rejects both"]}},
+{c: 11,
+ cap: "What I’d do next: have the official driver send the predicate, add projection to return fewer columns, and grow the allowlist only when a workload needs it, with tests. New filters like owner would become a result column, not new grammar.",
+ ins: {t: "What’s next", l: ["1  official JDBC driver emits WHERE", "2  projection: return fewer columns", "3  extend the walker when a workload", "   needs it, with tests", "4  new filters (owner, last altered)", "   = a result column, not new grammar"]}},
+
+/* 13 · The whole trip */
+{c: 12, shot: "wide", set: {recv: ["—", "waiting"]}, fx: "trip", dur: 17,
+ cap: "The whole trip. The driver sends SHOW with WHERE. The parser stores it, the analyzer resolves it against a synthetic entry, and the walker checks it. Sources yield candidates, ExecQual checks each row, memory resets, only matches count, and the rows go back.",
+ ins: {t: "End to end", all: true, l: ["1  driver sends SHOW … WHERE", "2  parser stores the raw tree", "3  analyzer: synthetic RTE, like SELECT", "4  walker: safe subset only", "5  dispatch: switch on, live path", "6  sources yield candidates (hints narrow)", "7  prepare once; ExecQual per row", "8  reset memory; only matches count", "9  sort by name; send"],
+  hl: [[0.04, 0], [0.1, 1], [0.16, 2], [0.22, 3], [0.28, 4], [0.36, 5], [0.55, 6], [0.7, 7], [0.85, 8]]}},
+{c: 12, set: {recv: ["50", "rows, all views, already filtered"]}, lit: ["n-driver", "n-engine", "n-src"],
+ cap: "In short: I made SHOW filter on the server. I reused PostgreSQL so it behaves exactly like SELECT, kept memory flat, and narrowed scans safely. Exact-name lookups went from 2.7 seconds to 127 milliseconds, with identical results.",
+ ins: {t: "In short", all: true, l: ["At Redshift I added server-side WHERE", "filtering to the SHOW commands, in C++.", "Drivers used to fetch everything and", "filter locally, and a legacy row cap", "could silently drop matches. I reused", "PostgreSQL’s analyzer and executor so it", "behaves like SELECT, reset memory per", "row, and narrowed scans for exact names", "while always re-checking the full WHERE.", "Exact-name lookups on 30,000 tables went", "from 2.7 seconds to 127 milliseconds."]}}
+];
+
+(() => {
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+const W = document.getElementById("world");
+const $ = id => document.getElementById(id);
+function el(tag, a, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  if (a) for (const k in a) e.setAttribute(k, a[k]);
+  if (text != null) e.textContent = text;
+  (parent || W).appendChild(e);
+  return e;
+}
+const g = (id, cls, parent, style) => el("g", Object.assign(id ? {id} : {}, cls ? {class: cls} : {}, style ? {style} : {}), parent);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+
+/* ================= the world ================= */
+const RX = 445;
+const errP = y => [[RX, y], [425, y], [425, 500], [380, 500]];
+const PATHS = {
+  a2d: [[210, 226], [210, 318]],
+  d2p: [[380, 440], [425, 440], [425, 175], [RX, 175]],
+  s2r: [[RX, 733], [425, 733], [425, 652], [380, 652]],
+  c2src: [[770, 423], [1030, 423], [1030, 230], [1050, 230]],
+  q2lab: [[770, 547], [1030, 547], [1030, 505], [1050, 505]],
+  eAllow: errP(299), eGate: errP(361), eQual: errP(547),
+  chain: [[1440, 138], [1462, 192], [1484, 246], [1500, 300]]
+};
+PATHS.src2c = PATHS.c2src.slice().reverse();
+PATHS.trip = [].concat(PATHS.d2p, [[RX, 423]], PATHS.c2src, PATHS.src2c.slice(1), [[RX, 423], [RX, 547]], PATHS.q2lab, PATHS.q2lab.slice().reverse().slice(1), [[RX, 547], [RX, 733]], PATHS.s2r.slice(1));
+const STATIONS = {"s-parse": 175, "s-analyze": 237, "s-allow": 299, "s-gate": 361, "s-collect": 423, "s-prep": 485, "s-qual": 547, "s-cap": 609, "s-sort": 671, "s-send": 733};
+const GHOST = ["s-analyze", "s-allow", "s-prep", "s-qual"];
+const NCHIP = 9, NCELL = 36;
+
+function build() {
+  const defs = el("defs");
+  const pat = el("pattern", {id: "grid", width: 40, height: 40, patternUnits: "userSpaceOnUse"}, defs);
+  el("path", {d: "M40 0H0V40", fill: "none", stroke: "var(--st-grid)", "stroke-width": 1}, pat);
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, class: "w-bg"});
+  el("rect", {x: -1200, y: -900, width: 4000, height: 2700, fill: "url(#grid)"});
+
+
+  /* ---------- client ---------- */
+  const app = g("n-app", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 40, y: 150, width: 340, height: 92, rx: 14, class: "box"}, app);
+  [[64, 206, 12, 22], [82, 194, 12, 34], [100, 184, 12, 44]].forEach(([x, y, w, h]) => el("rect", {x, y, width: w, height: h, rx: 3, fill: "var(--c-client)"}, app));
+  el("text", {x: 132, y: 190, class: "t1b"}, app, "BI tool");
+  el("text", {x: 132, y: 214, class: "t3"}, app, "example: wants only the views");
+
+  const dr = g("n-driver", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 40, y: 272, width: 340, height: 258, rx: 14, class: "box"}, dr);
+  el("text", {x: 60, y: 302, class: "t1"}, dr, "JDBC driver");
+  el("text", {x: 60, y: 322, class: "t2"}, dr, "same shape: ODBC, Python driver");
+  el("text", {x: 60, y: 352, class: "tm"}, dr, "getTables(\"dev\", \"public\",");
+  el("text", {x: 60, y: 370, class: "tm"}, dr, "          \"%\", [\"VIEW\"])");
+  el("line", {x1: 60, x2: 360, y1: 386, y2: 386, stroke: "var(--st-line)"}, dr);
+  el("text", {x: 60, y: 408, class: "t2"}, dr, "sends to Redshift:");
+  const so = g("o-sql-old", "opt", dr);
+  el("text", {x: 60, y: 432, class: "tm"}, so, "SHOW TABLES FROM SCHEMA");
+  el("text", {x: 60, y: 450, class: "tm"}, so, "  dev.public LIKE '%'");
+  el("text", {x: 60, y: 502, fill: "var(--c-bad)", style: "font:600 13.5px var(--f-body)"}, so, "then drops every non-view itself");
+  const sn = g("o-sql-new", "opt", dr);
+  el("text", {x: 60, y: 432, class: "tm"}, sn, "SHOW TABLES FROM SCHEMA");
+  el("text", {x: 60, y: 450, class: "tm"}, sn, "  dev.public");
+  el("text", {x: 60, y: 468, class: "tm", style: "fill:var(--c-fix)"}, sn, "  WHERE table_type = 'VIEW'");
+  el("text", {x: 60, y: 508, fill: "var(--c-fix)", style: "font:600 13.5px var(--f-body)"}, sn, "nothing left to filter here");
+
+  const rv = g("n-recv", "node", null, "--acc:var(--c-client)");
+  el("rect", {x: 40, y: 560, width: 340, height: 200, rx: 14, class: "box"}, rv);
+  el("text", {x: 60, y: 590, class: "t1"}, rv, "Rows the driver receives");
+  el("text", {x: 60, y: 640, id: "recvN", style: "fill:var(--st-ink);font:700 36px var(--f-display)"}, rv, "—");
+  el("text", {x: 60, y: 666, id: "recvS", class: "t3"}, rv, "");
+  const ms = g("o-missing", "opt", rv);
+  el("rect", {x: 58, y: 684, width: 304, height: 58, rx: 9, fill: "color-mix(in srgb, var(--c-bad) 18%, var(--st-panel))", stroke: "var(--c-bad)"}, ms);
+  el("text", {x: 72, y: 707, fill: "var(--c-bad)", style: "font:700 13px var(--f-mono)"}, ms, "✕ a view past the cap");
+  el("text", {x: 72, y: 728, fill: "var(--c-bad)", style: "font:600 12.5px var(--f-mono)"}, ms, "  never arrives. No error.");
+  el("text", {x: 210, y: 792, class: "t3", "text-anchor": "middle"}, null, "client side");
+
+  /* ---------- engine ---------- */
+  const en = g("n-engine", "node", null, "--acc:var(--c-server)");
+  el("rect", {x: 410, y: 70, width: 600, height: 740, rx: 18, class: "box"}, en);
+  el("text", {x: 434, y: 106, class: "t1b"}, en, "Amazon Redshift");
+  el("text", {x: 434, y: 130, class: "t3"}, en, "query engine · C++ on PostgreSQL internals");
+  const wires = g("wires");
+  ["a2d", "d2p", "s2r", "c2src", "q2lab"].forEach(k => el("polyline", {id: "w-" + k, class: "wire", points: PATHS[k].map(p => p.join(",")).join(" ")}, wires));
+  el("line", {x1: RX, y1: 160, x2: RX, y2: 750, stroke: "var(--st-line)", "stroke-width": 3, "stroke-linecap": "round"});
+  const station = (id, t, s) => {
+    const y = STATIONS[id] - 25;
+    const n = g(id, "node", null, "--acc:var(--c-server)");
+    el("rect", {x: 470, y, width: 300, height: 50, rx: 12, class: "box"}, n);
+    el("text", {x: 488, y: y + 22, class: "t1"}, n, t);
+    if (s) el("text", {x: 488, y: y + 41, class: "t2"}, n, s);
+    el("circle", {cx: RX, cy: y + 25, r: 6, fill: "var(--st-line)"});
+    return n;
+  };
+  station("s-parse", "Parser", "grammar accepts SHOW … WHERE");
+  station("s-analyze", "Parse-analyze", "resolve columns like SELECT");
+  station("s-allow", "Allowlist walker", "only the safe subset");
+  station("s-gate", "Dispatch", "feature gate · legacy path check");
+  station("s-collect", "Collect candidates", "each source yields rows");
+  station("s-prep", "ExecPrepareExpr", "build the predicate once");
+  station("s-qual", "ExecQual per row", "keep or drop each tuple");
+  const cp = station("s-cap", "Row cap + LIMIT", null);
+  el("text", {x: 488, y: 625, class: "t2 opt", id: "o-cap-old", style: "fill:var(--c-bad)"}, cp, "old: counted every row");
+  el("text", {x: 488, y: 625, class: "t2 opt", id: "o-cap-new"}, cp, "counts matches only");
+  station("s-sort", "Sort by leaf name", "no ORDER BY");
+  station("s-send", "Send rows", "back to the driver");
+
+  const rte = g("n-rte", "node opt", null, "--acc:var(--c-ai)");
+  el("rect", {x: 790, y: 150, width: 200, height: 176, rx: 12, class: "box"}, rte);
+  el("text", {x: 806, y: 174, class: "t1", style: "font-size:15px"}, rte, "synthetic RTE");
+  el("text", {x: 806, y: 193, class: "t2s"}, rte, "from the result descriptor");
+  ["table_name", "table_type", "remarks", "… other columns"].forEach((c, i) => el("text", {x: 806, y: 222 + i * 21, class: "tm"}, rte, c));
+  el("text", {x: 806, y: 312, class: "t2s", style: "fill:var(--c-fix)"}, rte, "resolves like SELECT");
+
+  const fl = g("n-flag", "node opt", null, "--acc:var(--c-fix)");
+  el("rect", {x: 790, y: 336, width: 200, height: 50, rx: 12, class: "box"}, fl);
+  el("text", {x: 806, y: 356, class: "t2s"}, fl, "config switch");
+  el("text", {x: 806, y: 376, id: "flagT", style: "font:700 13px var(--f-mono);fill:var(--c-fix)"}, fl, "WHERE for SHOW: ON");
+
+  const pr = g("n-pred", "node opt", null, "--acc:var(--c-ai)");
+  el("rect", {x: 790, y: 436, width: 200, height: 100, rx: 12, class: "box"}, pr);
+  el("text", {x: 806, y: 459, class: "t1", style: "font-size:15px"}, pr, "prepared predicate");
+  el("text", {x: 806, y: 480, class: "tm", id: "predT", style: "font-size:11px"}, pr, "");
+  el("text", {x: 806, y: 501, class: "t2s"}, pr, "built once per statement");
+  el("text", {x: 806, y: 520, class: "t2s"}, pr, "owns params, NULLs, cleanup");
+
+  const hn = g("n-hint", "node opt", null, "--acc:var(--c-db)");
+  el("rect", {x: 790, y: 580, width: 200, height: 92, rx: 12, class: "box"}, hn);
+  el("text", {x: 806, y: 603, class: "t1", style: "font-size:15px"}, hn, "pushdown hint");
+  el("text", {x: 806, y: 625, class: "tm", id: "hintT", style: "font-size:11px"}, hn, "");
+  el("text", {x: 806, y: 645, class: "t2s"}, hn, "a source may scan less");
+  el("text", {x: 806, y: 662, class: "t2s"}, hn, "WHERE still decides");
+
+  const vr = g("o-ver", "node opt", null, "--acc:var(--c-fix)");
+  el("rect", {x: 790, y: 694, width: 200, height: 50, rx: 12, class: "box"}, vr);
+  el("text", {x: 806, y: 715, class: "t2s"}, vr, "discovery version");
+  el("text", {x: 806, y: 734, style: "font:700 13px var(--f-mono);fill:var(--c-fix)"}, vr, "bumped ↑");
+
+  /* ---------- catalog sources ---------- */
+  const src = g("n-src", "node", null, "--acc:var(--c-db)");
+  el("rect", {x: 1050, y: 70, width: 510, height: 270, rx: 16, class: "box"}, src);
+  el("text", {x: 1070, y: 102, class: "t1"}, src, "Catalog sources");
+  el("text", {x: 1070, y: 122, class: "t2"}, src, "where candidate rows come from");
+  const card = (id, x, w, title) => { const c = g(id, "node", null, "--acc:var(--c-db)"); el("rect", {x, y: 138, width: w, height: 190, rx: 12, class: "box"}, c); el("text", {x: x + 14, y: 161, class: "tsm", style: "font-weight:600"}, c, title); return c; };
+  const lc = card("src-local", 1066, 170, "local catalog");
+  for (let i = 0; i < NCELL; i++) el("rect", {id: "cell" + i, x: 1080 + (i % 6) * 24, y: 174 + Math.floor(i / 6) * 18, width: 20, height: 13, rx: 3, class: "cell"}, lc);
+  el("text", {x: 1080, y: 300, class: "t2s", id: "srcL1"}, lc, "");
+  el("text", {x: 1080, y: 316, class: "t2s", id: "srcL2"}, lc, "");
+  const cyl = (p, cx, cy, dashed) => { const a = dashed ? {"stroke-dasharray": "4 4"} : {}; el("path", Object.assign({d: `M${cx - 22} ${cy}v34a22 7 0 0 0 44 0v-34`, fill: "var(--st-panel2)", stroke: "var(--c-db)", "stroke-width": 1.5}, a), p); el("ellipse", Object.assign({cx, cy, rx: 22, ry: 7, fill: "var(--st-panel2)", stroke: "var(--c-db)", "stroke-width": 1.5}, a), p); };
+  const xd = card("src-xdb", 1246, 150, "cross-database");
+  cyl(xd, 1294, 200, false); cyl(xd, 1350, 214, false);
+  el("text", {x: 1260, y: 296, class: "t2s"}, xd, "same filter on");
+  el("text", {x: 1260, y: 312, class: "t2s"}, xd, "returned rows");
+  const ex = card("src-ext", 1406, 140, "external schema");
+  cyl(ex, 1476, 206, true);
+  el("text", {x: 1420, y: 296, class: "t2s"}, ex, "same filter on");
+  el("text", {x: 1420, y: 312, class: "t2s"}, ex, "returned rows");
+
+  /* grants overlay */
+  const gr = g("o-grants", "opt");
+  el("rect", {x: 1050, y: 70, width: 510, height: 270, rx: 16, class: "box", style: "fill:var(--st-panel)"}, gr);
+  el("text", {x: 1070, y: 100, class: "t1"}, gr, "SHOW GRANTS: where the predicate lives");
+  [["grants entry", "creates the predicate"], ["user and role walk", "passes it down"], ["one identity (alice)", "passes it down"], ["tuple is built", "evaluate here: the row is complete"]].forEach(([a, b2], i) => {
+    const L = g("gl" + i, "node", gr, "--acc:var(--c-ai)");
+    const x = 1070 + i * 22, y = 116 + i * 54;
+    el("rect", {x, y, width: 400, height: 44, rx: 10, class: "box"}, L);
+    el("text", {x: x + 14, y: y + 19, class: "tsm", style: "font-weight:600"}, L, a);
+    el("text", {x: x + 14, y: y + 36, class: "t2s"}, L, b2);
+  });
+
+  /* ---------- lab ---------- */
+  const lab = g("n-lab", "node", null, "--acc:var(--c-ai)");
+  el("rect", {x: 1050, y: 370, width: 510, height: 270, rx: 16, class: "box"}, lab);
+  el("text", {x: 1070, y: 398, class: "t1", id: "labT"}, lab, "Candidate rows");
+  el("text", {x: 1070, y: 419, class: "t2", id: "labSub"}, lab, "");
+  [[1072, 520], [1068, 514], [1064, 508]].forEach(([x, y]) => el("rect", {x: x - 4, y: y - 12, width: 132, height: 24, rx: 6, fill: "none", stroke: "var(--st-line)", "stroke-dasharray": "3 4"}, lab));
+  el("text", {x: 1064, y: 556, class: "t2s"}, lab, "candidates");
+  el("text", {x: 1064, y: 576, class: "tm", id: "labC", style: "font-size:11.5px"}, lab, "");
+  const gt = g("o-gate", "opt", lab);
+  el("rect", {x: 1300, y: 444, width: 14, height: 156, rx: 7, id: "gateR", fill: "var(--c-ai)"}, gt);
+  el("text", {x: 1307, y: 622, class: "t2s", "text-anchor": "middle", id: "gateL"}, gt, "ExecQual");
+  const cl = g("o-capline", "opt", lab);
+  el("line", {x1: 1356, x2: 1356, y1: 444, y2: 600, stroke: "var(--c-bad)", "stroke-width": 3, "stroke-dasharray": "7 5"}, cl);
+  el("text", {x: 1356, y: 622, "text-anchor": "middle", fill: "var(--c-bad)", style: "font:700 11px var(--f-mono)"}, cl, "row cap ~100K");
+  el("rect", {x: 1400, y: 444, width: 146, height: 72, rx: 10, fill: "none", stroke: "var(--c-db)", "stroke-dasharray": "5 4"}, lab);
+  el("text", {x: 1410, y: 461, class: "t2s", id: "labM", style: "fill:var(--c-db)"}, lab, "");
+  const fb = g("o-freebin", "opt", lab);
+  el("rect", {x: 1400, y: 528, width: 146, height: 72, rx: 10, fill: "none", stroke: "var(--c-bad)", "stroke-dasharray": "5 4"}, fb);
+  el("text", {x: 1410, y: 545, class: "t2s", id: "labF", style: "fill:var(--c-bad)"}, fb, "");
+
+  /* ---------- memory ---------- */
+  const mem = g("n-mem", "node", null, "--acc:var(--c-ai)");
+  el("rect", {x: 1050, y: 660, width: 510, height: 210, rx: 16, class: "box"}, mem);
+  el("text", {x: 1070, y: 688, class: "t1"}, mem, "Memory");
+  el("text", {x: 1146, y: 688, class: "t2"}, mem, "PostgreSQL memory contexts");
+  const ctx = (id, x, w, a, b2, sid) => { const c = g(id, "node", null, "--acc:var(--c-ai)"); el("rect", {x, y: 702, width: w, height: 80, rx: 10, class: "box"}, c); el("text", {x: x + 14, y: 724, class: "tsm", style: "font-weight:600"}, c, a); el("text", {x: x + 14, y: 742, class: "t2s"}, c, b2); el("text", {x: x + 14, y: 770, class: "t2s", id: sid, style: "fill:var(--c-tok)"}, c, ""); return c; };
+  ctx("ctx-scr", 1066, 230, "scratch context", "holds the row’s tuple", "scrS");
+  ctx("ctx-expr", 1310, 236, "expression context", "ExecQual’s temporaries", "exprS");
+  el("rect", {x: 1066, y: 796, width: 480, height: 20, rx: 6, fill: "var(--st-panel2)", stroke: "var(--st-line)"}, mem);
+  el("rect", {x: 1066, y: 796, width: 6, height: 20, rx: 6, id: "memBar", fill: "var(--c-ai)"}, mem);
+  el("text", {x: 1066, y: 842, class: "tm", id: "memT"}, mem, "");
+
+  /* ---------- benchmark overlays ---------- */
+  const b1 = g("o-bench1", "opt");
+  el("rect", {x: 1050, y: 370, width: 510, height: 500, rx: 16, class: "box", style: "fill:var(--st-panel)"}, b1);
+  el("text", {x: 1072, y: 404, class: "t1"}, b1, "Exact-name lookup · 30,000 tables");
+  el("text", {x: 1072, y: 440, class: "t2"}, b1, "before");
+  el("rect", {x: 1072, y: 450, width: 0, height: 26, rx: 6, id: "bb0", fill: "var(--st-muted)"}, b1);
+  el("text", {x: 1540, y: 440, class: "tm", "text-anchor": "end", id: "bbV0"}, b1, "");
+  el("text", {x: 1072, y: 502, class: "t2"}, b1, "after");
+  el("rect", {x: 1072, y: 512, width: 0, height: 26, rx: 6, id: "bb1", fill: "var(--c-fix)"}, b1);
+  el("text", {x: 1540, y: 502, class: "tm", "text-anchor": "end", id: "bbV1"}, b1, "");
+  const big = g("o-big", "opt", b1);
+  el("text", {x: 1072, y: 590, style: "fill:var(--c-tok);font:700 34px var(--f-display)"}, big, "~21× faster");
+  el("text", {x: 1290, y: 588, class: "t3"}, big, "same rows back");
+  const sp = g("o-speed", "opt", b1);
+  el("line", {x1: 1072, x2: 1540, y1: 614, y2: 614, stroke: "var(--st-line)"}, sp);
+  el("text", {x: 1072, y: 642, class: "t3"}, sp, "the gain depends on how selective the filter is");
+  [["exact name, 30K tables", "~21×"], ["smaller exact-name case", "~6×"], ["broad VIEW filter", "~1.3×"]].forEach(([a, v], i) => {
+    const y = 674 + i * 54;
+    el("text", {x: 1072, y, class: "t2"}, sp, a);
+    el("text", {x: 1540, y, class: "tm", "text-anchor": "end"}, sp, v);
+    el("rect", {x: 1072, y: y + 9, width: 0, height: 18, rx: 5, id: "sb" + i, fill: "var(--c-ai)"}, sp);
+  });
+
+  const b2 = g("o-bench2", "opt");
+  el("rect", {x: 1050, y: 370, width: 510, height: 500, rx: 16, class: "box", style: "fill:var(--st-panel)"}, b2);
+  el("text", {x: 1072, y: 404, class: "t1"}, b2, "Fewer rows on the wire");
+  el("text", {x: 1072, y: 438, class: "t2"}, b2, "subtype filter · rows returned");
+  el("rect", {x: 1072, y: 448, width: 0, height: 22, rx: 5, id: "c2a", fill: "var(--st-muted)"}, b2);
+  el("text", {x: 1540, y: 438, class: "tm", "text-anchor": "end", id: "c2aV"}, b2, "");
+  el("rect", {x: 1072, y: 478, width: 0, height: 22, rx: 5, id: "c2b", fill: "var(--c-fix)"}, b2);
+  el("text", {x: 1540, y: 496, class: "tm", "text-anchor": "end", id: "c2bV"}, b2, "");
+  el("text", {x: 1072, y: 536, id: "c2aT", style: "fill:var(--c-tok);font:700 22px var(--f-display)"}, b2, "");
+  el("line", {x1: 1072, x2: 1540, y1: 558, y2: 558, stroke: "var(--st-line)"}, b2);
+  el("text", {x: 1072, y: 588, class: "t2"}, b2, "patched-driver demo · materialized views");
+  el("text", {x: 1072, y: 622, class: "t3"}, b2, "found:");
+  el("text", {x: 1130, y: 624, id: "c2found", style: "fill:var(--st-ink);font:700 24px var(--f-display)"}, b2, "");
+  el("text", {x: 1072, y: 656, class: "t2"}, b2, "rows fetched");
+  el("rect", {x: 1072, y: 666, width: 0, height: 22, rx: 5, id: "c2c", fill: "var(--st-muted)"}, b2);
+  el("text", {x: 1540, y: 656, class: "tm", "text-anchor": "end", id: "c2cV"}, b2, "");
+  el("rect", {x: 1072, y: 696, width: 0, height: 22, rx: 5, id: "c2d", fill: "var(--c-fix)"}, b2);
+  el("text", {x: 1540, y: 714, class: "tm", "text-anchor": "end", id: "c2dV"}, b2, "");
+  el("text", {x: 1072, y: 756, id: "c2cT", style: "fill:var(--c-tok);font:700 22px var(--f-display)"}, b2, "");
+  el("text", {x: 1072, y: 800, class: "t2s"}, b2, "two different experiments: keep the numbers apart");
+
+  /* ---------- row chips ---------- */
+  for (let i = 0; i < NCHIP; i++) {
+    const c = g("chip" + i, "chip");
+    el("rect", {x: -66, y: -12, width: 132, height: 24, rx: 6, class: "chip-r"}, c);
+    el("text", {x: 0, y: 4, "text-anchor": "middle", class: "chip-t"}, c, "");
+  }
+
+  /* ---------- packets ---------- */
+  const tok = (id, label, w, cls) => {
+    const t = g(id, "tok" + (cls ? " " + cls : ""));
+    el("rect", {x: -w / 2, y: -17, width: w, height: 34, rx: 10, class: "tb-r"}, t);
+    el("text", {x: 0, y: 5, "text-anchor": "middle", class: "tb-t"}, t, label);
+    return t;
+  };
+  tok("tk-call", "getTables(VIEW)", 156); tok("tk-sqlold", "SHOW … LIKE '%'", 164); tok("tk-sql", "SHOW … WHERE", 140);
+  tok("tk-tree", "raw tree", 100); tok("tk-err", "ERROR + message", 160, "bad"); tok("tk-all", "every relation", 150);
+  tok("tk-cands", "candidates", 120); tok("tk-rowsold", "~100K rows", 124, "bad"); tok("tk-rows", "50 rows", 96, "fix");
+  tok("tk-hint", "hint: name = 'w6_t1'", 188); tok("tk-pred", "predicate", 112); tok("tk-tuple", "tuple", 72);
+  tok("tk-trip", "SHOW … WHERE", 140);
+}
+
+/* ================= engine ================= */
+const SHOTS = {wide: [800, 450, 1600], client: [420, 455, 1100], engTop: [720, 300, 880], engMid: [720, 540, 880], engAll: [720, 445, 1100], sources: [1080, 330, 1120], lab: [1200, 515, 900], labwide: [1000, 500, 1200], memory: [1200, 700, 900], bench: [1305, 615, 920], grants: [1150, 300, 1000]};
+const CARRY = {shot: "wide", sql: "old", eng: "old", cap: "old", rte: false, flag: false, pred: false, hint: false, ver: false, src: "cat", missing: false, recv: ["—", ""]};
+const SPEEDS = [0.75, 1, 1.25, 1.5];
+const words = s => s.replace(/`/g, "").split(/\s+/).length;
+let resolved = [], starts = [], TOTAL = 0;
+function prep() {
+  let st = Object.assign({}, CARRY), ins = null, t = 0;
+  BEATS.forEach((b, i) => {
+    st = Object.assign({}, st, b.set || {});
+    if (b.shot) st.shot = b.shot;
+    if (b.ins) ins = b.ins;
+    b.dur = b.dur || Math.min(17, Math.max(5.5, words(b.cap) / 2.45 + 2));
+    resolved[i] = {st: Object.assign({}, st), ins};
+    starts[i] = t; t += b.dur;
+  });
+  TOTAL = t;
+}
+const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+const fmtN = n => Math.round(n).toLocaleString("en-US");
+const fmtB = b => b < 1000 ? Math.round(b) + " B" : b < 1e6 ? (b / 1000).toFixed(0) + " KB" : (b / 1e6).toFixed(1) + " MB";
+function pathPoint(pts, u) {
+  let L = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let r = clamp(u, 0, 1) * L;
+  for (let i = 0; i < seg.length; i++) { if (r <= seg[i] || i === seg.length - 1) { const k = seg[i] ? r / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } r -= seg[i]; }
+  return pts[pts.length - 1];
+}
+function specPts(s) { if (s.at) return [s.at, s.at]; if (s.p === "rail") return [[RX, s.y[0]], [RX, s.y[1]]]; return PATHS[s.p]; }
+function camScale(name) { return name !== "wide" && $("stage").clientWidth < 600 ? 0.8 : 1; }
+function vb(name) { const [cx, cy, w0] = SHOTS[name]; const w = w0 * camScale(name), h = w * 9 / 16; return [cx - w / 2, cy - h / 2, w, h]; }
+
+let t = 0, playing = false, cur = -1, speedI = 1, voice = false, speechDone = true, lastNow = performance.now(), dirty = true, started = false;
+const touched = new Set();
+const OPT_ALL = () => W.querySelectorAll(".opt");
+const LAB0 = {t: "Candidate rows", sub: "each one gets checked", gate: true, cap: false, free: true, gateL: "ExecQual", c: "", m: "", f: ""};
+
+function richCap(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function beatAt(time) { let i = 0; while (i < BEATS.length - 1 && starts[i + 1] <= time) i++; return i; }
+
+function enter(i) {
+  const b = BEATS[i], R = resolved[i], st = R.st;
+  touched.forEach(e => { e.removeAttribute("style"); }); touched.clear();
+  W.querySelectorAll(".node").forEach(n => n.classList.remove("lit", "warn", "ghost"));
+  if (st.eng === "old") GHOST.forEach(id => $(id).classList.add("ghost"));
+  (b.lit || []).forEach(id => { const n = $(id); if (n) n.classList.add("lit"); });
+  (b.warn || []).forEach(id => { const n = $(id); if (n) n.classList.add("warn"); });
+  OPT_ALL().forEach(o => o.classList.remove("on"));
+  const on = new Set(b.on || []);
+  on.add(st.sql === "new" ? "o-sql-new" : "o-sql-old");
+  on.add(st.cap === "new" ? "o-cap-new" : "o-cap-old");
+  if (st.rte) on.add("n-rte");
+  if (st.flag) on.add("n-flag");
+  if (st.pred) on.add("n-pred");
+  if (st.hint) on.add("n-hint");
+  if (st.ver) on.add("o-ver");
+  if (st.missing) on.add("o-missing");
+  if (st.src === "grants") on.add("o-grants");
+  if (b.on && b.on.includes("o-bench1")) on.add("o-big");
+  const L = Object.assign({}, LAB0, b.lab || {});
+  if (L.gate) on.add("o-gate");
+  if (L.cap) on.add("o-capline");
+  if (L.free) on.add("o-freebin");
+  on.forEach(id => { const o = $(id); if (o) o.classList.add("on"); });
+  $("labT").textContent = L.t; $("labSub").textContent = L.sub; $("gateL").textContent = L.gateL;
+  $("labC").textContent = L.c; $("labM").textContent = L.m; $("labF").textContent = L.f;
+  W.querySelectorAll(".chip").forEach(c => c.setAttribute("class", "chip"));
+  $("recvN").textContent = st.recv[0]; $("recvS").textContent = st.recv[1];
+  $("predT").textContent = st.pred || ""; $("hintT").textContent = st.hint || "";
+  $("flagT").textContent = "WHERE for SHOW: " + (st.flag === "off" ? "OFF" : "ON");
+  const sl = b.srcL || ["each square: one object", "in the schema"];
+  $("srcL1").textContent = sl[0]; $("srcL2").textContent = sl[1] || "";
+  const M = b.mem || {};
+  $("memBar").setAttribute("width", M.w || 6); $("memBar").setAttribute("fill", "var(--c-ai)");
+  $("memT").textContent = M.t || ""; $("scrS").textContent = M.s || ""; $("exprS").textContent = "";
+  W.querySelectorAll(".wire").forEach(w => w.classList.remove("hot"));
+  (b.tok || []).forEach(s => { if (s.p && s.p !== "rail") { const w = $("w-" + (s.p === "src2c" ? "c2src" : s.p)); if (w) w.classList.add("hot"); } });
+  W.querySelectorAll(".tok").forEach(x => x.classList.remove("on"));
+  const ch = CHAPTERS[b.c];
+  $("chTag").textContent = `${b.c + 1}. ${ch.name}`;
+  $("capK").textContent = `Chapter ${b.c + 1} of ${CHAPTERS.length} · ${ch.name}`;
+  $("capT").innerHTML = richCap(b.cap);
+  $("asks").innerHTML = ch.asks && ch.asks.length ? "<b>Answers:</b>" + ch.asks.map(a => `<span>${esc(a)}</span>`).join("") : "";
+  const ins = R.ins || {t: "", l: []};
+  $("insT").textContent = ins.t;
+  $("insB").innerHTML = ins.l.map(l => `<div class="ln">${esc(l) || "&nbsp;"}</div>`).join("");
+  document.querySelectorAll(".chb").forEach((x, k) => x.setAttribute("aria-current", k === b.c ? "true" : "false"));
+  if (playing && voice) speak(b.cap); else speechDone = true;
+}
+
+function frameAt(time, now) {
+  const i = beatAt(time);
+  if (i !== cur) { enter(i); cur = i; }
+  const b = BEATS[i], lt = time - starts[i], p = clamp(lt / b.dur, 0, 1);
+  const prevShot = i > 0 ? resolved[i - 1].st.shot : resolved[i].st.shot;
+  const a = vb(prevShot), z = vb(resolved[i].st.shot), k = RM ? 1 : ease(clamp(lt / 1.15, 0, 1));
+  W.setAttribute("viewBox", a.map((v, j) => (v + (z[j] - v) * k).toFixed(1)).join(" "));
+  const byId = {};
+  (b.tok || []).forEach(s => (byId[s.k] = byId[s.k] || []).push(s));
+  for (const id in byId) {
+    const specs = byId[id], node = $(id);
+    const vis = specs.some(s => !s.show || (p >= s.show[0] && p <= s.show[1]));
+    node.classList.toggle("on", vis);
+    let s = specs.find(x => x.w && p >= x.w[0] && p <= x.w[1]) || specs.filter(x => !x.w || p > x.w[1]).pop() || specs[0];
+    const w = s.w || [0.12, 0.72];
+    const u = s.at ? 1 : ease(clamp((p - w[0]) / (w[1] - w[0]), 0, 1));
+    const [x, y] = pathPoint(specPts(s), s.rev ? 1 - u : u);
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  }
+  const lines = $("insB").children, ins = resolved[i].ins;
+  if (ins) {
+    const n = lines.length, show = ins.all ? n : Math.max(1, Math.ceil(n * clamp(p / 0.5, 0, 1)));
+    for (let j = 0; j < n; j++) lines[j].classList.toggle("show", j < show);
+    if (ins === b.ins && ins.hl) ins.hl.forEach(([pp, ln, cls]) => { if (lines[ln]) lines[ln].classList.toggle(cls || "hl", p >= pp); });
+  }
+  if (b.fx && FX[b.fx]) FX[b.fx](RM && b.fx !== "trip" ? Math.max(p, 0.999) : p, lt, b);
+  $("scrub").value = Math.round(time / TOTAL * 1000);
+  $("time").textContent = `${fmt(time)} / ${fmt(TOTAL)}`;
+}
+
+const style = (e, s) => { touched.add(e); Object.assign(e.style, s); };
+function chipSet(i, pos, label, cls, op) {
+  const c = $("chip" + i); if (!c) return;
+  touched.add(c); c.style.opacity = op;
+  c.setAttribute("transform", `translate(${pos[0].toFixed(1)} ${pos[1].toFixed(1)})`);
+  c.lastChild.textContent = label;
+  c.setAttribute("class", "chip" + (cls ? " " + cls : ""));
+}
+const FX = {
+  cycle(p) { const ids = ["n-app", "n-driver", "n-engine", "n-src", "n-lab", "n-mem"]; const k = Math.min(ids.length - 1, Math.floor(p * 6.6)); ids.forEach((id, j) => $(id).classList.toggle("lit", j === k || p > .93)); },
+  conveyor(p, lt, b) {
+    if (b.done) p = 1;
+    const rows = b.rows, n = rows.length, lim = b.limit, old = !!b.old;
+    const span = 0.84, gap = span / n;
+    const S = [1134, 508], G = old ? [1300, 508] : [1307, 522], K = [1473, 490], F = [1473, 574], CUT = [1286, 508];
+    let m = 0, f = 0, stop = false, gateFill = "";
+    for (let i = n; i < NCHIP; i++) chipSet(i, S, "", "", 0);
+    rows.forEach(([label, hit], i) => {
+      const s0 = 0.03 + i * gap;
+      if (stop) { chipSet(i, S, label, "ghost", 0); return; }
+      if (p < s0) { chipSet(i, S, label, "", (i === 0 || p >= s0 - gap) ? 1 : 0); return; }
+      const a = clamp((p - s0) / (gap * 0.5), 0, 1), c = clamp((p - s0 - gap * 0.5) / (gap * 0.42), 0, 1);
+      if (hit === 2) { const u = ease(a); chipSet(i, lerp(S, CUT, u), u >= 1 ? label + "  ✕" : label, u >= 1 ? "cut" : "", 1); return; }
+      let pos, cls = "", op = 1;
+      if (a < 1) pos = lerp(S, G, ease(a));
+      else {
+        const tgt = old || hit ? [K[0], K[1] + (Math.min(m, 3) - 1.5) * 5] : F;
+        pos = lerp(G, tgt, ease(c));
+        cls = old ? "" : (hit ? "hit" : "miss");
+        if (!old && c < 0.4) gateFill = hit ? "var(--c-db)" : "var(--c-bad)";
+      }
+      if (c >= 1) {
+        if (old || hit) m++; else f++;
+        if (!old && !hit) op = 1 - 0.9 * clamp((p - s0 - gap * 0.92) / (gap * 0.7), 0, 1);
+      }
+      chipSet(i, pos, label, cls, op);
+      if (lim && m >= lim) stop = true;
+    });
+    if (lim && stop && b.after) { chipSet(n, S, b.after, "ghost", 1); $("labSub").textContent = "LIMIT met: the loop stops"; }
+    style($("gateR"), {fill: gateFill});
+    if (b.count) {
+      const k = clamp(p / (span + 0.03), 0, 1), T = b.count.total, H = b.count.hits;
+      $("labC").textContent = `checked ${fmtN(T * k)} / ${fmtN(T)}`;
+      $("labM").textContent = `matches: ${fmtN(H * k)}`;
+      $("labF").textContent = `freed: ${fmtN((T - H) * k)}`;
+    } else {
+      $("labC").textContent = (b.lab && b.lab.c) || `${n} candidates`;
+      $("labM").textContent = lim ? `matches: ${m}/${lim}` : old ? `sent: ${m}` : `kept: ${m}`;
+      $("labF").textContent = old ? "" : `freed: ${f}`;
+    }
+  },
+  chain(p, lt, b) {
+    const k = b.full ? 4 : Math.floor(clamp((p - 0.1) / 0.75, 0, 1) * 4 + 0.999);
+    for (let i = 0; i < 4; i++) $("gl" + i).classList.toggle("lit", i < k);
+  },
+  scan(p, lt, b) {
+    for (let i = 0; i < NCELL; i++) {
+      const c = $("cell" + i); let f = "";
+      if (b.scan === "full") { const k = Math.floor(clamp((p - 0.08) / 0.7, 0, 1) * NCELL); f = i < k ? "var(--c-db)" : ""; if (i === k - 1 && k < NCELL) f = "var(--c-tok)"; }
+      else if (b.scan === "exact" && p > 0.5) f = i === 14 ? "var(--c-tok)" : "var(--st-panel)";
+      style(c, {fill: f});
+    }
+  },
+  memNo(p) {
+    const k = clamp((p - 0.08) / 0.75, 0, 1), rows = Math.round(20000 * k);
+    $("memBar").setAttribute("width", (6 + 474 * k).toFixed(1)); $("memBar").setAttribute("fill", "var(--c-bad)");
+    $("memT").textContent = `rows: ${fmtN(rows)} · held: ${fmtB(rows * 300)}`;
+    $("scrS").textContent = "no reset: tuples pile up";
+    $("ctx-scr").classList.toggle("warn", k > 0.3);
+  },
+  memYes(p) {
+    const k = clamp((p - 0.08) / 0.75, 0, 1), rows = Math.round(20000 * k);
+    const saw = k > 0 && k < 1 ? (p * 40) % 1 : 1;
+    $("memBar").setAttribute("width", (3 + 7 * saw).toFixed(1)); $("memBar").setAttribute("fill", "var(--c-fix)");
+    $("memT").textContent = `rows: ${fmtN(rows)} · peak: ~300 B`;
+    $("scrS").textContent = "reset after every row";
+    $("ctx-scr").classList.toggle("lit", true);
+  },
+  memOrder(p) {
+    const th = [0.08, 0.28, 0.48, 0.64, 0.8]; const s = th.filter(x => p >= x).length;
+    $("ctx-scr").classList.toggle("lit", s >= 1);
+    $("ctx-expr").classList.toggle("lit", s >= 2 && s < 5);
+    $("exprS").textContent = s >= 4 ? "returns true / false" : s >= 3 ? "reads the tuple…" : s >= 2 ? "emptied ✓" : "";
+    $("scrS").textContent = s >= 5 ? "emptied: tuple freed" : s >= 1 ? "tuple created" : "";
+    $("memBar").setAttribute("width", s >= 1 && s < 5 ? 10 : 3);
+    $("memT").textContent = s >= 5 ? "next row starts from zero" : s >= 1 ? "one tuple alive, ~300 B" : "";
+  },
+  bench1(p, lt, b) {
+    const k = b.full ? 1 : ease(clamp((p - 0.08) / 0.4, 0, 1));
+    $("bb0").setAttribute("width", (440 * k).toFixed(1)); $("bb1").setAttribute("width", (Math.max(2, 20.7 * k)).toFixed(1));
+    $("bbV0").textContent = k > 0.97 ? "~2.7 s" : ""; $("bbV1").textContent = k > 0.97 ? "127 ms" : "";
+    style($("o-big"), {opacity: k > 0.97 ? 1 : 0});
+    const k2 = b.phase === 2 ? ease(clamp((p - 0.1) / 0.45, 0, 1)) : 0;
+    [420, 120, 26].forEach((w, i) => $("sb" + i).setAttribute("width", (w * k2).toFixed(1)));
+  },
+  bench2(p, lt, b) {
+    const k = b.full ? 1 : ease(clamp((p - 0.05) / 0.3, 0, 1)), k2 = b.full ? 1 : ease(clamp((p - 0.45) / 0.3, 0, 1));
+    $("c2a").setAttribute("width", (440 * k).toFixed(1)); $("c2b").setAttribute("width", (Math.max(2, 5.5 * k)).toFixed(1));
+    $("c2aV").textContent = k > 0.97 ? "~3,181" : ""; $("c2bV").textContent = k > 0.97 ? "40" : "";
+    $("c2aT").textContent = k > 0.97 ? "~99% less data" : "";
+    $("c2found").textContent = k2 > 0.02 ? (k2 > 0.97 ? "0 → 40" : "0") : "";
+    $("c2c").setAttribute("width", (440 * k2).toFixed(1)); $("c2d").setAttribute("width", (Math.max(2, 8.6 * k2)).toFixed(1));
+    $("c2cV").textContent = k2 > 0.97 ? "~2,041" : ""; $("c2dV").textContent = k2 > 0.97 ? "40" : "";
+    $("c2cT").textContent = k2 > 0.97 ? "~2.2× faster" : "";
+  },
+  trip(p) {
+    const node = $("tk-trip"); node.classList.add("on");
+    const u = ease(clamp(p / 0.92, 0, 1));
+    const [x, y] = pathPoint(PATHS.trip, u);
+    node.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    let lit;
+    if (x <= RX - 2) lit = y > 560 ? "n-recv" : "n-driver";
+    else if (x >= 1020) lit = y < 350 ? "n-src" : "n-lab";
+    else { let best = null, d = 1e9; for (const id in STATIONS) { const dd = Math.abs(STATIONS[id] - y); if (dd < d) { d = dd; best = id; } } lit = best; }
+    W.querySelectorAll(".node").forEach(n => n.classList.remove("lit"));
+    $(lit).classList.add("lit");
+    if (p > 0.95) { $("recvN").textContent = "50"; $("recvS").textContent = "rows, all views, already filtered"; }
+  }
+};
+
+function speak(text) {
+  try {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { speechDone = true; return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/`/g, "").replace(/[“”]/g, "\"").replace(/’/g, "'").replace(/×/g, " times").replace(/~/g, "about "));
+    u.rate = SPEEDS[speedI];
+    speechDone = false;
+    const fin = () => { speechDone = true; };
+    u.onend = fin; u.onerror = fin;
+    setTimeout(fin, (words(text) / 2 * 1000) / SPEEDS[speedI] + 5000);
+    speechSynthesis.speak(u);
+  } catch (e) { speechDone = true; }
+}
+function stopSpeech() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} speechDone = true; }
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
+  if (playing) {
+    const i = beatAt(t), end = starts[i] + BEATS[i].dur;
+    let nt = t + dt * SPEEDS[speedI];
+    if (voice && !speechDone && nt >= end - 0.04) nt = end - 0.04;
+    t = Math.min(TOTAL, nt);
+    if (t >= TOTAL) { playing = false; setPlayUI(); }
+    frameAt(t, now);
+  } else if (dirty) { frameAt(t, now); dirty = false; }
+  requestAnimationFrame(loop);
+}
+function setPlayUI() {
+  $("playIco").innerHTML = playing ? '<path d="M6.5 4.5h4v15h-4zm7 0h4v15h-4z"/>' : '<path d="M7 4.5v15l12.5-7.5z"/>';
+  $("playLbl").textContent = playing ? "Pause" : (t >= TOTAL - 0.01 ? "Replay" : "Play");
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("bigPlay").hidden = playing || (started && t < TOTAL - 0.01);
+  $("bigPlayLbl").textContent = t >= TOTAL - 0.01 ? "Watch again" : "Play the walkthrough";
+}
+function play() { if (t >= TOTAL - 0.01) { t = 0; cur = -1; } playing = true; started = true; setPlayUI(); if (voice) { cur = -1; } }
+function pause() { playing = false; stopSpeech(); setPlayUI(); dirty = true; }
+function seek(time) { t = clamp(time, 0, TOTAL - 0.001); cur = -1; stopSpeech(); dirty = true; frameAt(t, performance.now()); setPlayUI(); }
+function step(d) { const i = beatAt(t); const j = clamp(i + d, 0, BEATS.length - 1); started = true; seek(starts[j] + (playing ? 0 : Math.min(BEATS[j].dur * 0.999, BEATS[j].dur))); }
+
+function init() {
+  build(); prep();
+  const nav = $("chapters");
+  CHAPTERS.forEach((c, k) => {
+    const first = BEATS.findIndex(b => b.c === k), last = BEATS.length - 1 - [...BEATS].reverse().findIndex(b => b.c === k);
+    const d = starts[last] + BEATS[last].dur - starts[first];
+    const bt = document.createElement("button");
+    bt.className = "chb"; bt.type = "button";
+    bt.innerHTML = `<span class="n">${String(k + 1).padStart(2, "0")}</span><span>${esc(c.name)}</span><span class="d">${fmt(d)}</span>`;
+    bt.addEventListener("click", () => { started = true; seek(starts[first]); if (!playing) play(); });
+    nav.appendChild(bt);
+    const tick = document.createElement("i"); tick.style.left = (starts[first] / TOTAL * 100) + "%"; $("ticks").appendChild(tick);
+  });
+  $("play").addEventListener("click", () => playing ? pause() : play());
+  $("bigPlay").addEventListener("click", play);
+  $("prev").addEventListener("click", () => step(-1));
+  $("next").addEventListener("click", () => step(1));
+  $("scrub").addEventListener("input", e => { started = true; seek(e.target.value / 1000 * TOTAL); });
+  $("speed").addEventListener("click", () => { speedI = (speedI + 1) % SPEEDS.length; $("speedLbl").textContent = SPEEDS[speedI] + "×"; });
+  $("voice").addEventListener("click", () => { voice = !voice; $("voice").setAttribute("aria-pressed", voice ? "true" : "false"); if (voice && playing) speak(BEATS[beatAt(t)].cap); if (!voice) stopSpeech(); });
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (e.key === " " && tag !== "button" && tag !== "input") { e.preventDefault(); playing ? pause() : play(); }
+    else if (e.key === "ArrowRight" && tag !== "input") { e.preventDefault(); step(1); }
+    else if (e.key === "ArrowLeft" && tag !== "input") { e.preventDefault(); step(-1); }
+    else if (e.key === "v" || e.key === "V") $("voice").click();
+  });
+  window.addEventListener("resize", () => { dirty = true; });
+  t = Math.min(BEATS[0].dur * 0.99, BEATS[0].dur); frameAt(t, performance.now()); t = 0; cur = -1; dirty = false;
+  setPlayUI();
+  requestAnimationFrame(loop);
+}
+init();
+})();
+
+</script>
+</body></html>

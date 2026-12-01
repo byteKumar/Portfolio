@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, GitHubMark } from "../site/icons";
+import { ArrowLeft, ArrowUpRight, GitHubMark, PlayCircle } from "../site/icons";
+import { animationHref } from "../../data/animations";
 
 const kindLabel = {
   work: "Work experience",
@@ -11,6 +12,7 @@ const kindLabel = {
 
 export default function StoryHeader({ story, minutes, role, stack }) {
   const meta = [kindLabel[story.kind], story.period, role, minutes && `${minutes} min read`].filter(Boolean);
+  const watch = animationHref(story.slug);
 
   return (
     <header className="pb-10 pt-6 sm:pt-10">
@@ -35,6 +37,15 @@ export default function StoryHeader({ story, minutes, role, stack }) {
       </h1>
       {story.summary && (
         <p className="mt-5 max-w-[60ch] text-[18px] leading-[1.6] text-ink/75 sm:text-[20px]">{story.summary}</p>
+      )}
+
+      {watch && (
+        <div className="mt-7">
+          <a href={watch} className="btn-primary">
+            <PlayCircle className="h-4 w-4" />
+            Watch the animated walkthrough
+          </a>
+        </div>
       )}
 
       {(story.links?.length > 0 || stack?.length > 0) && (
